@@ -1,0 +1,8 @@
+services:
+  lab:
+    image: ghcr.io/anmisttt/lab:ch10-p7
+    container_name: lab-ch10-p7
+    working_dir: /work
+    volumes:
+      - ./:/work
+    command: ["sleep", "infinity"]

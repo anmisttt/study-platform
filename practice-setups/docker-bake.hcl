@@ -48,6 +48,7 @@ variable "PYTHON_DELIVERY_TASKS" {
     { tag = "ch10-p2", apt = "" },
     { tag = "ch10-p3", apt = "" },
     { tag = "ch10-p6", apt = "" },
+    { tag = "ch10-p7", apt = "" },
     { tag = "ch11-p1", apt = "" },
     { tag = "ch11-p4", apt = "" },
     { tag = "ch12-p1", apt = "" },
