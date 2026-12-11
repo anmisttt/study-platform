@@ -57,9 +57,16 @@ Record the current leader and replica assignment for comparison after the change
 ## 5. No markdown decoration outside code fences
 
 - In `task` and `question`, do **not** use markdown headings or other structural markdown outside fenced code.
-  - Forbidden outside fences: `#` / `##` / … headings, `**bold**`, `*italic*` emphasis used as decoration, `>` blockquotes, `|` tables, horizontal rules.
-- Allowed outside fences: plain prose, numbered/bulleted lists, inline `` `backticks` `` for short identifiers/commands, and the cut markers defined in Section 3.
+  - Forbidden outside fences: `#` / `##` / … headings, `**bold**`, `*italic*` emphasis used as decoration, `>` blockquotes, horizontal rules.
+- Allowed outside fences: plain prose, numbered/bulleted lists, inline `` `backticks` `` for short identifiers/commands, `|` tables, and the cut markers defined in Section 3.
 - Inside fenced code, language-native `#` comments and other syntax are fine.
+- Use a `|` table to compare items across properties. The UI renders consecutive lines that start and end with `|` as one table. The first row is the header, and a `| --- |` divider row under it is optional. Cells may use inline `` `backticks` `` and links but cannot contain a literal `|`.
+
+```
+| Property     | OLTP                   | OLAP                    |
+| Read pattern | Few records, by key    | Aggregate over many     |
+| Bottleneck   | Disk seek time         | Disk bandwidth          |
+```
 
 ## 6. Accepted solution storage
 
@@ -238,7 +245,7 @@ Stdlib-only Python tasks (no broker/DB) stay on native Python prerequisites and 
 | 2 | Operational commands and task-relevant starter code use tagged fences; starter code contains no completed solution | `question` |
 | 3 | Large current-state inspection code/text is inside a titled cut; prerequisites and numbered tasks stay visible outside it | `question` |
 | 4 | Required work uses numbered tasks `1.`, `2.`, …; no `Part A` / `Part B` or lettered sections | `question` |
-| 5 | No `#` headings / decorative markdown outside fences, except defined cut markers | `task`, `question` |
+| 5 | No `#` headings / decorative markdown outside fences, except `\|` tables and defined cut markers | `task`, `question` |
 | 6 | Validation stores the exact most recently tutor-accepted blind solution; no separately authored or graded reference | `answer` |
 | 7 | Starter code may use terse implement/TODO markers; detailed instructions appear only in numbered tasks after the code block | `question` |
 | 8 | Prerequisites listed; non-trivial installs in one commented fenced block | `question` |
