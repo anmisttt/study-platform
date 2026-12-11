@@ -260,6 +260,17 @@ describe("useCollaborativeDraft", () => {
     expect(harness.api().answerInput).toBe("hello world");
   });
 
+  it("appends to an empty draft without a leading space", async () => {
+    const harness = renderDraft();
+    await connectAndSnapshot(harness);
+
+    act(() => {
+      harness.api().appendDraftText("world");
+    });
+
+    expect(harness.api().answerInput).toBe("world");
+  });
+
   it("reconnects to the room URL and watches the question again", async () => {
     const harness = renderDraft();
     await connectAndSnapshot(harness);

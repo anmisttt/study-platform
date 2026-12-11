@@ -209,10 +209,7 @@ function Contest({
       if (!roomId || !currentItem) {
         return;
       }
-      collaborativeDraft.appendDraftText(
-        text,
-        chapterSession.responses[currentItem.id]?.answer ?? "",
-      );
+      collaborativeDraft.appendDraftText(text);
     },
     onError: (message: string) => {
       window.alert(message);

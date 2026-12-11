@@ -61,9 +61,11 @@ const draftApi = vi.hoisted(() => ({
 const voiceApi = vi.hoisted(() => ({
   toggle: vi.fn(),
   stop: vi.fn(),
+  onTranscript: undefined as ((text: string) => void) | undefined,
   reset() {
     voiceApi.toggle.mockClear();
     voiceApi.stop.mockClear();
+    voiceApi.onTranscript = undefined;
   },
 }));
 
@@ -106,13 +108,16 @@ vi.mock("../hooks/useCollaborativeDraft", () => ({
 }));
 
 vi.mock("../hooks/useVoiceRecorder", () => ({
-  useVoiceRecorder: () => ({
-    isListening: false,
-    isTranscribing: false,
-    isSupported: true,
-    toggle: voiceApi.toggle,
-    stop: voiceApi.stop,
-  }),
+  useVoiceRecorder: (options: { onTranscript: (text: string) => void }) => {
+    voiceApi.onTranscript = options.onTranscript;
+    return {
+      isListening: false,
+      isTranscribing: false,
+      isSupported: true,
+      toggle: voiceApi.toggle,
+      stop: voiceApi.stop,
+    };
+  },
 }));
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -475,6 +480,37 @@ describe("Contest", () => {
     expect(screen.getByPlaceholderText("Type your answer in any language...")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Check" })).toBeTruthy();
     expect(voiceApi.stop).toHaveBeenCalled();
+  });
+
+  it("appends only the transcript after Try again, without the checked answer", async () => {
+    const answered = sessionWithRoom(
+      roomAnswersWith({
+        theoryAnswer: {
+          answer: "Prior answer",
+          rating: 2,
+          comment: "Needs work.",
+          revision: 1,
+        },
+      }),
+    );
+
+    renderContest({
+      roomId: "ABC123",
+      questionRef: "theory-1",
+      initialSession: answered,
+    });
+
+    await waitFor(() => {
+      expectResultField(/Rating:/, "2/5");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    act(() => {
+      voiceApi.onTranscript?.("spoken words");
+    });
+
+    expect(draftApi.appendDraftText).toHaveBeenCalledTimes(1);
+    expect(draftApi.appendDraftText).toHaveBeenCalledWith("spoken words");
   });
 
   it("resets the local editor preference when switching questions", async () => {

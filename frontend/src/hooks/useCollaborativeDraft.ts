@@ -151,7 +151,7 @@ type UseCollaborativeDraftResult = {
   isAnswerChecking: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   onAnswerInputChange: (value: string) => void;
-  appendDraftText: (text: string, existingFallback?: string) => void;
+  appendDraftText: (text: string) => void;
   clearCollaborativeDraft: () => void;
 };
 
@@ -715,14 +715,14 @@ export function useCollaborativeDraft({
   );
 
   const appendDraftText = useCallback(
-    (text: string, existingFallback = "") => {
+    (text: string) => {
       const ytext = ytextRef.current;
       const doc = docRef.current;
       if (!ytext || !doc || !enabled) {
         return;
       }
 
-      const current = ytext.toString() || existingFallback;
+      const current = ytext.toString();
       const nextValue = current ? `${current} ${text}` : text;
 
       pendingCursorRestoreRef.current = null;
