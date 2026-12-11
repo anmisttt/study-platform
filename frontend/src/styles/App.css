@@ -755,6 +755,42 @@
   margin: 4px 0 12px;
 }
 
+.formatted-text__table-wrap {
+  margin: 4px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+}
+
+.formatted-text__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.formatted-text__table th,
+.formatted-text__table td {
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.formatted-text__table th {
+  background: var(--secondary);
+  font-weight: 600;
+}
+
+.formatted-text__table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.formatted-text__table td:first-child {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .formatted-text__cut-title {
   display: flex;
   align-items: center;

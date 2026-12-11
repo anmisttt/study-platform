@@ -18,6 +18,8 @@ type ContentBlock = ParagraphBlock | CodeBlock | CutBlock;
 
 const NUMBERED_LINE_PATTERN = /^(\d+)\.\s+(.*)$/;
 const NUMBERED_BODY_INDENT_PATTERN = /^(?: {3,}|\t)/;
+const TABLE_ROW_PATTERN = /^\s*\|.*\|\s*$/;
+const TABLE_DIVIDER_PATTERN = /^\s*\|(?:\s*:?-+:?\s*\|)+\s*$/;
 const CODE_LINE_GUTTER_MIN_LINES = 4;
 const FENCED_BLOCK_PATTERN =
   /```([\w-]*)?\n?([\s\S]*?)```|^([ \t]*):::cut[ \t]+([^\r\n]+?)[ \t]*\r?\n([\s\S]*?)^\3:::[ \t]*(?:\r?\n|$)/gm;
@@ -74,6 +76,41 @@ function renderInlineText(text: string): ReactNode {
   }
 
   return nodes.length > 0 ? nodes : text;
+}
+
+function splitTableRow(line: string): string[] {
+  return line.trim().slice(1, -1).split("|").map((cell) => cell.trim());
+}
+
+function renderTable(lines: string[], key: string): ReactNode {
+  const [header = [], ...body] = lines
+    .filter((line) => !TABLE_DIVIDER_PATTERN.test(line))
+    .map(splitTableRow);
+
+  return (
+    <div key={key} className="formatted-text__table-wrap">
+      <table className="formatted-text__table">
+        <thead>
+          <tr>
+            {header.map((cell, index) => (
+              <th key={index}>{renderInlineText(cell)}</th>
+            ))}
+          </tr>
+        </thead>
+        {body.length > 0 && (
+          <tbody>
+            {body.map((row, rowIndex) => (
+              <tr key={rowIndex}>
+                {row.map((cell, index) => (
+                  <td key={index}>{renderInlineText(cell)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        )}
+      </table>
+    </div>
+  );
 }
 
 function parseFormattedText(text: string): ContentBlock[] {
@@ -136,6 +173,17 @@ function renderParagraphContent(
   let part = 0;
 
   while (index < lines.length) {
+    if (TABLE_ROW_PATTERN.test(lines[index] ?? "")) {
+      const rows: string[] = [];
+      while (index < lines.length && TABLE_ROW_PATTERN.test(lines[index] ?? "")) {
+        rows.push(lines[index] ?? "");
+        index += 1;
+      }
+      elements.push(renderTable(rows, `${blockKey}-table-${part}`));
+      part += 1;
+      continue;
+    }
+
     const numberedMatch = NUMBERED_LINE_PATTERN.exec(lines[index] ?? "");
     if (numberedMatch) {
       const items: Array<{ number: string; text: string }> = [];
@@ -169,7 +217,11 @@ function renderParagraphContent(
     }
 
     const paragraphLines: string[] = [];
-    while (index < lines.length && !NUMBERED_LINE_PATTERN.test(lines[index] ?? "")) {
+    while (
+      index < lines.length &&
+      !NUMBERED_LINE_PATTERN.test(lines[index] ?? "") &&
+      !TABLE_ROW_PATTERN.test(lines[index] ?? "")
+    ) {
       const line = lines[index] ?? "";
       if (line.trim() === "") {
         index += 1;
@@ -214,7 +266,12 @@ function renderParagraphContent(
 function containsRenderableParagraph(text: string): boolean {
   return text
     .split("\n")
-    .some((line) => line.trim().length > 0 && !NUMBERED_LINE_PATTERN.test(line));
+    .some(
+      (line) =>
+        line.trim().length > 0 &&
+        !NUMBERED_LINE_PATTERN.test(line) &&
+        !TABLE_ROW_PATTERN.test(line),
+    );
 }
 
 type FormattedTextProps = {

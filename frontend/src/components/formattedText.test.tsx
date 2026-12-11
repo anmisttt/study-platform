@@ -281,4 +281,31 @@ describe("FormattedText", () => {
     expect(cut?.textContent).toContain("docker compose ps");
     expect(cut?.textContent).not.toContain("   docker compose ps");
   });
+
+  it("renders pipe rows as a table with the first row as header", () => {
+    render(<FormattedText text={[
+      "Intro.",
+      "",
+      "| Property | OLTP | OLAP |",
+      "|---|---|---|",
+      "| Read pattern | By `key` | Aggregate |",
+      "| Bottleneck | Disk seek time | Disk bandwidth |",
+      "",
+      "After.",
+    ].join("\n")} />);
+
+    const table = screen.getByRole("table");
+    const headers = Array.from(table.querySelectorAll("th")).map((cell) => cell.textContent);
+    expect(headers).toEqual(["Property", "OLTP", "OLAP"]);
+    const rows = Array.from(table.querySelectorAll("tbody tr")).map((row) =>
+      Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent),
+    );
+    expect(rows).toEqual([
+      ["Read pattern", "By key", "Aggregate"],
+      ["Bottleneck", "Disk seek time", "Disk bandwidth"],
+    ]);
+    expect(table.querySelector(".formatted-text__inline-code")).toHaveTextContent("key");
+    expect(screen.getByText("Intro.")).toHaveClass("formatted-text__paragraph");
+    expect(screen.getByText("After.")).toHaveClass("formatted-text__paragraph");
+  });
 });
