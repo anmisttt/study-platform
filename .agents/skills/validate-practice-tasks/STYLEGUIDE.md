@@ -215,6 +215,7 @@ Stdlib-only Python tasks (no broker/DB) stay on native Python prerequisites and 
 ## 10. Compact verification tests
 
 - When a practice implementation has concrete observable behavior, include a compact automated test for its essential requirements. Plain language-native assertions are sufficient.
+- When the learner implements functions or methods, also ship unit tests that call each of those functions directly, with every learner-implemented function covered by at least one test. Keep them few (at most 10 for the task), one behavior per test on a small hand-built input, and give each assertion a message that states the rule the implementation must follow, so a failure explains how the function should behave. A function the learner has not written yet reports as not implemented, not as a crash. The brief runs the unit tests before any end-to-end test.
 - For Docker-backed tasks, deliver the test in the matching image/scaffold and run it through the container from a numbered task. For tasks without a Docker setup, include the test or assertion snippet directly in `question` together with its run command.
 - Assert outcomes, not the learner's exact code structure. Keep the test small and concrete, and do not add a test framework, dependency, service, fixture layer, or helper abstraction solely for it.
 - In `question`, use a short verification instruction such as `Run the tests:` followed by the command. Do not list expected values, cases, or assertions again when the supplied test already expresses them. This does not remove implementation requirements the learner needs before running the test.
@@ -250,6 +251,6 @@ Stdlib-only Python tasks (no broker/DB) stay on native Python prerequisites and 
 | 7 | Starter code may use terse implement/TODO markers; detailed instructions appear only in numbered tasks after the code block | `question` |
 | 8 | Prerequisites listed; non-trivial installs in one commented fenced block | `question` |
 | 9 | Docker tasks: GHCR image supplies non-task setup; task scaffolds may have terse markers, with details in numbered tasks | `question` |
-| 10 | Testable behavior has a compact outcome-focused test delivered in the Docker scaffold or inline for a non-Docker task; the brief gives only a short run instruction instead of repeating assertions, and test comments explain only non-obvious intent or timing | `question`, setup assets |
+| 10 | Testable behavior has a compact outcome-focused test delivered in the Docker scaffold or inline for a non-Docker task; every learner-implemented function has a direct unit test (10 at most per task) whose failure message states the expected rule; the brief gives only a short run instruction instead of repeating assertions, and test comments explain only non-obvious intent or timing | `question`, setup assets |
 | 11 | Task and setup use a verified real-world tool, native workflow, and matching versioned commands; scale reduction does not replace the tool with a toy | `question`, setup assets |
 | 12 | Learner-facing artifacts use clear domain names with no unrelated, legacy, copied, or unnecessary chapter/task prefixes | `question`, setup assets, `answer` |
