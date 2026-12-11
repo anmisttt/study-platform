@@ -89,6 +89,7 @@ invent a separate reference solution.
 ## Practice verification tests
 
 - When the implementation has concrete observable behavior, provide a compact test that checks the practice requirements. Plain language-native assertions are enough; do not add a test framework, service, abstraction layer, or dependency unless the task already needs it.
+- When the learner implements functions or methods, provide unit tests that call each of those functions directly, with every learner-implemented function covered by at least one test. Keep them few (at most 10 for the task), one behavior per test on a small hand-built input, and give each assertion a message that states the rule the implementation must follow, so a failure explains how the function should behave. A function the learner has not written yet reports as not implemented, not as a crash. The brief runs the unit tests before any end-to-end test.
 - For Docker-backed practices, deliver the test with the matching setup image/scaffold and run it through the task's container in a numbered step. For practices without a Docker setup, include the compact test or assertion snippet directly in `question` with the command that runs it.
 - Test outcomes rather than exact implementation shape. Cover only the essential learning goal and a small number of useful failure cases; keep setup and runtime complexity flat.
 - Keep the student-facing verification instruction short, normally `Run the tests:` followed by the command. Do not repeat the assertions or expected results in prose when the supplied test already checks them; keep only requirements the learner needs in order to implement the task.
@@ -139,5 +140,5 @@ Apply all of these conventions to Docker-backed practice questions:
 - [ ] Starter code contains only incomplete scaffolding and terse implement/TODO markers, never solution fragments
 - [ ] Detailed instructions appear in numbered tasks after code blocks and are not duplicated inside comments
 - [ ] Practice work is organized as numbered tasks with no `Part A` / `Part B` labels
-- [ ] When behavior is testable, a compact outcome-focused test is delivered by the Docker scaffold or included directly in the non-Docker brief, with a short run instruction that does not repeat its assertions; test comments exist only for non-obvious intent or timing
+- [ ] When behavior is testable, a compact outcome-focused test is delivered by the Docker scaffold or included directly in the non-Docker brief, every learner-implemented function has a direct unit test (10 at most per task) whose failure message states the expected rule, with a short run instruction that does not repeat its assertions; test comments exist only for non-obvious intent or timing
 - [ ] Lints/diagnostics clean when available
