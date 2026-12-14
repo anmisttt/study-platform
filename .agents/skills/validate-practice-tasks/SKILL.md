@@ -184,9 +184,10 @@ Log the grade: `--gate grader --status pass|fail --score <rating> --trials <n>`.
 ### 3b. Promote the accepted solution
 
 After a passing grade, replace only the target practice item's `answer` with the
-exact contents of `answer.md`. This promotion is the only point in the workflow
-that writes `answer`; do not independently generate, repair, review, or re-grade
-it. If the workflow accepts more than one candidate before it stops, the most
+exact contents of `answer.md`, stripped only of markdown decoration that
+[STYLEGUIDE.md](STYLEGUIDE.md) Section 5 forbids (see Section 6). This promotion
+is the only point in the workflow that writes `answer`; do not independently
+generate, repair, review, or re-grade it. If the workflow accepts more than one candidate before it stops, the most
 recently accepted candidate is the stored answer.
 
 Validate that the chapter JSON still parses, then stop success. Do not change
@@ -214,6 +215,6 @@ After 5 failed rounds, stop and report remaining issues for human review. Do not
 2. Correctness gate passed on the final item (`practice-correctness` status `pass`, no `error` findings).
 3. The submitted answer is self-contained for all graded requirements (`submissionComplete: true`, empty `missingFromSubmission`) and a majority of `--trials` ratings are ≥ 5. Local artifacts or execution evidence cannot fill gaps in the answer.
 4. Solver did not need steps absent from the question.
-5. The exact most recently accepted blind solution is stored in `answer` without a second grading pass.
+5. The most recently accepted blind solution is stored in `answer` verbatim, apart from Section 5 decoration, without a second grading pass.
 6. No leftover runtime artifacts outside the workdir (e.g. no `etcd-data/` at repo root, no leftover `etcd-dev` container).
 7. Every gate, solver turn, grade and promotion in this run is logged to `.practice-validation/rounds.jsonl` under the current content hash.

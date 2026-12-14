@@ -720,9 +720,15 @@
 }
 
 .formatted-text {
-  --formatted-text-numbered-body-offset: 32px;
+  --formatted-text-badge-slot: 20px;
+  --formatted-text-numbered-body-offset: calc(var(--formatted-text-badge-slot) + 12px);
   max-width: 100%;
   min-width: 0;
+}
+
+/* Widens the badge column so code under an item still lines up with its body. */
+.formatted-text--range-badges {
+  --formatted-text-badge-slot: 36px;
 }
 
 .formatted-text__paragraph {
@@ -1067,8 +1073,9 @@
 }
 
 .formatted-text__numbered-item {
-  display: flex;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: var(--formatted-text-badge-slot) minmax(0, 1fr);
+  column-gap: 12px;
   font-size: 14px;
   line-height: 1.6;
   color: var(--foreground);
@@ -1088,6 +1095,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.formatted-text__numbered-badge--range {
+  width: 100%;
+  letter-spacing: -0.5px;
 }
 
 .formatted-text__numbered-body {
