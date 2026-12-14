@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import Anthropic from "@anthropic-ai/sdk";
 import { APIError } from "openai";
 import Database from "better-sqlite3";
 import { createApplication, type LlmServices } from "./app.js";
@@ -73,7 +74,7 @@ describe("accounts and permissions", () => {
     expect(await created.json()).toEqual({ code: "AUTH_REQUIRED", error: "Please sign in to continue." });
     expect(db.all("SELECT * FROM rooms")).toEqual([]);
     expect((await api("/me/rooms")).status).toBe(401);
-    expect((await api("/me/llm-key", "PUT", { apiKey: ownerKey })).status).toBe(401);
+    expect((await api("/me/llm-keys/tutor", "PUT", { apiKey: ownerKey, useForTranscriber: true })).status).toBe(401);
   });
 
   it("sets Secure, HttpOnly and SameSite=Lax on the production database-session cookie", async () => {
@@ -208,7 +209,7 @@ describe("account deletion", () => {
     const owner = await user(); const other = await user("other@example.com");
     const id = await room(owner.cookie); const otherRoom = await room(other.cookie);
     expect((await api(`/rooms/${otherRoom}/participants/me`, "POST", undefined, owner.cookie)).status).toBe(200);
-    expect((await api("/me/llm-key", "PUT", { apiKey: ownerKey }, owner.cookie)).status).toBe(200);
+    expect((await api("/me/llm-keys/tutor", "PUT", { apiKey: ownerKey, useForTranscriber: true }, owner.cookie)).status).toBe(200);
     const refused = await api("/me", "DELETE", undefined, owner.cookie);
     expect(refused.status).toBe(409);
     expect(await refused.json()).toEqual({ error: "Delete all your rooms first", code: "ROOMS_OWNED" });
@@ -301,8 +302,8 @@ describe("room owner credentials and progress", () => {
   it("lets guests grade and transcribe using the owner's key, never the initiator's", async () => {
     const owner = await user(); const guestAccount = await user("other@example.com");
     const id = await room(owner.cookie);
-    await api("/me/llm-key", "PUT", { apiKey: ownerKey }, owner.cookie);
-    await api("/me/llm-key", "PUT", { apiKey: "sk-participant-private-654321" }, guestAccount.cookie);
+    await api("/me/llm-keys/tutor", "PUT", { apiKey: ownerKey, useForTranscriber: true }, owner.cookie);
+    await api("/me/llm-keys/tutor", "PUT", { apiKey: "sk-participant-private-654321", useForTranscriber: true }, guestAccount.cookie);
     await api("/api/auth/sign-out", "POST", {}, owner.cookie);
     const check = checkPath(id, "theory-1");
     const broadcast = vi.spyOn(application.realtime, "broadcastChapterAnswers");
@@ -313,7 +314,7 @@ describe("room owner credentials and progress", () => {
     ]);
     expect(broadcast.mock.lastCall?.[0]).toMatchObject({ roomId: id, chapterId: chapters[0].id });
     expect(broadcast.mock.lastCall?.[0].theory[0]).toMatchObject({ user_answer: "Better answer", revision: 2 });
-    expect(vi.mocked(services.grade).mock.calls.map(call => call[0])).toEqual([ownerKey, ownerKey]);
+    expect(vi.mocked(services.grade).mock.calls.map(call => call[0])).toEqual([{ provider: "openai", apiKey: ownerKey }, { provider: "openai", apiKey: ownerKey }]);
     expect(vi.mocked(services.grade).mock.calls[0][3]).toMatchObject({
       userId: owner.id,
       metadata: {
@@ -343,38 +344,67 @@ describe("room owner credentials and progress", () => {
     const owner = await user(); const id = await room(owner.cookie);
     const broadcast = vi.spyOn(application.realtime, "broadcastRoomSummary");
     const check = () => api(checkPath(id, "theory-1"), "POST", { answer: "Answer", baseRevision: 0 });
+    const voice = () => api("/realtime/transcription-token", "POST", { roomId: id });
     expect((await check()).status).toBe(403);
-    await api("/me/llm-key", "PUT", { apiKey: ownerKey }, owner.cookie);
-    expect(broadcast).toHaveBeenLastCalledWith(expect.objectContaining({ hasOwnerLlmKey: true }));
-    await api("/me/llm-key", "DELETE", undefined, owner.cookie);
-    expect(broadcast).toHaveBeenLastCalledWith(expect.objectContaining({ hasOwnerLlmKey: false }));
+    await api("/me/llm-keys/tutor", "PUT", { provider: "anthropic", apiKey: "sk-ant-owner-private-1234" }, owner.cookie);
+    expect(broadcast).toHaveBeenLastCalledWith(expect.objectContaining({ hasTutorKey: true, hasTranscriberKey: false }));
+    expect((await voice()).status).toBe(403);
+    await api("/me/llm-keys/transcriber", "PUT", { apiKey: ownerKey }, owner.cookie);
+    expect(broadcast).toHaveBeenLastCalledWith(expect.objectContaining({ hasTutorKey: true, hasTranscriberKey: true }));
+    await api("/me/llm-keys/tutor", "DELETE", undefined, owner.cookie);
+    expect(broadcast).toHaveBeenLastCalledWith(expect.objectContaining({ hasTutorKey: false, hasTranscriberKey: true }));
     expect((await check()).status).toBe(403);
     db.addRoom({ roomId: "legacy" });
-    expect(getRoomSummary("legacy", db).hasOwnerLlmKey).toBe(false);
+    expect(getRoomSummary("legacy", db)).toMatchObject({ hasTutorKey: false, hasTranscriberKey: false });
     expect((await api("/realtime/transcription-token", "POST", { roomId: "legacy" })).status).toBe(403);
     expect((await api("/realtime/transcription-token", "POST", {})).status).toBe(400);
     expect(services.grade).not.toHaveBeenCalled();
     expect(services.transcribe).not.toHaveBeenCalled();
   });
+  it("grades with the tutor provider and transcribes with the separate transcriber key", async () => {
+    const owner = await user(); const id = await room(owner.cookie);
+    await api("/me/llm-keys/tutor", "PUT", { provider: "gemini", apiKey: "AIzaOwnerPrivateGeminiKey" }, owner.cookie);
+    await api("/me/llm-keys/transcriber", "PUT", { provider: "openai", apiKey: ownerKey }, owner.cookie);
+    expect((await api(checkPath(id, "theory-1"), "POST", { answer: "Answer", baseRevision: 0 })).status).toBe(200);
+    expect(vi.mocked(services.grade).mock.calls[0][0]).toEqual({ provider: "gemini", apiKey: "AIzaOwnerPrivateGeminiKey" });
+    expect((await api("/realtime/transcription-token", "POST", { roomId: id })).status).toBe(200);
+    expect(services.transcribe).toHaveBeenCalledWith(ownerKey, [], `${owner.id}:${id}`);
+  });
+  it("validates providers, purposes and copying the tutor key to the transcriber", async () => {
+    const owner = await user();
+    const put = (purpose: string, body: unknown) => api(`/me/llm-keys/${purpose}`, "PUT", body, owner.cookie);
+    expect((await put("tutor", { provider: "mistral", apiKey: ownerKey })).status).toBe(400);
+    expect((await put("transcriber", { provider: "anthropic", apiKey: ownerKey })).status).toBe(400);
+    expect((await put("tutor", { provider: "openrouter", apiKey: ownerKey, useForTranscriber: true })).status).toBe(400);
+    expect((await put("transcriber", { apiKey: ownerKey, useForTranscriber: true })).status).toBe(400);
+    expect((await put("grader", { apiKey: ownerKey })).status).toBe(404);
+    expect(db.all("SELECT * FROM user_llm_credentials")).toEqual([]);
+    const saved = await (await put("tutor", { apiKey: ownerKey, useForTranscriber: true })).json();
+    expect(saved).toMatchObject({ tutor: { provider: "openai", lastFour: "3456" }, transcriber: { provider: "openai", lastFour: "3456" } });
+    await put("tutor", { provider: "openrouter", apiKey: "sk-or-owner-private-7777" });
+    expect(application.accounts.decryptKey(owner.id, "tutor")).toEqual({ provider: "openrouter", apiKey: "sk-or-owner-private-7777" });
+    expect(application.accounts.decryptKey(owner.id, "transcriber")).toEqual({ provider: "openai", apiKey: ownerKey });
+  });
   it("encrypts keys, returns only masked status, and detects tampering", async () => {
     const owner = await user();
-    const saved = await (await api("/me/llm-key", "PUT", { apiKey: ownerKey }, owner.cookie)).json();
-    expect(saved).toMatchObject({ configured: true, lastFour: "123456".slice(-4) });
+    const saved = await (await api("/me/llm-keys/tutor", "PUT", { apiKey: ownerKey }, owner.cookie)).json();
+    expect(saved).toMatchObject({ tutor: { configured: true, provider: "openai", lastFour: "3456" }, transcriber: { configured: false, provider: null } });
     const stored = db.get<{ ciphertext: string }>("SELECT * FROM user_llm_credentials WHERE user_id = ?", [owner.id]);
     expect(JSON.stringify(stored)).not.toContain(ownerKey);
-    expect(application.accounts.decryptKey(owner.id)).toBe(ownerKey);
+    expect(application.accounts.decryptKey(owner.id, "tutor").apiKey).toBe(ownerKey);
     expect(JSON.stringify(await (await api("/me", "GET", undefined, owner.cookie)).json())).not.toContain(ownerKey);
-    application.accounts.saveKey(owner.id, "sk-replacement-private-999999");
-    expect(application.accounts.decryptKey(owner.id)).toBe("sk-replacement-private-999999");
+    application.accounts.saveKey(owner.id, "tutor", { provider: "anthropic", apiKey: "sk-ant-replacement-999999" });
+    expect(application.accounts.decryptKey(owner.id, "tutor")).toEqual({ provider: "anthropic", apiKey: "sk-ant-replacement-999999" });
     const other = await user("other@example.com");
     db.run("UPDATE user_llm_credentials SET user_id = ? WHERE user_id = ?", [other.id, owner.id]);
-    expect(() => application.accounts.decryptKey(other.id)).toThrow("cannot be read");
-    db.run("UPDATE user_llm_credentials SET user_id = ? WHERE user_id = ?", [owner.id, other.id]);
-    db.run("UPDATE user_llm_credentials SET auth_tag = ? WHERE user_id = ?", [Buffer.alloc(16).toString("base64"), owner.id]);
-    expect(() => application.accounts.decryptKey(owner.id)).toThrow("cannot be read");
+    expect(() => application.accounts.decryptKey(other.id, "tutor")).toThrow("cannot be read");
+    db.run("UPDATE user_llm_credentials SET user_id = ?, provider = 'openai' WHERE user_id = ?", [owner.id, other.id]);
+    expect(() => application.accounts.decryptKey(owner.id, "tutor")).toThrow("cannot be read");
+    db.run("UPDATE user_llm_credentials SET provider = 'anthropic', auth_tag = ? WHERE user_id = ?", [Buffer.alloc(16).toString("base64"), owner.id]);
+    expect(() => application.accounts.decryptKey(owner.id, "tutor")).toThrow("cannot be read");
   });
   it("rejects concurrent checks before charging and cannot restore a deleted room", async () => {
-    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, ownerKey);
+    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, "tutor", { apiKey: ownerKey, useForTranscriber: true });
     let finish!: (result: { rating: number; comment: string }) => void;
     let started!: () => void; const startedPromise = new Promise<void>(resolve => { started = resolve; });
     vi.mocked(services.grade).mockImplementationOnce(() => { started(); return new Promise(resolve => { finish = resolve; }); });
@@ -396,7 +426,7 @@ describe("room owner credentials and progress", () => {
     expect(services.grade).toHaveBeenCalledTimes(2);
   });
   it("accepts an answer at the length limit and rejects a longer one", async () => {
-    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, ownerKey);
+    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, "tutor", { apiKey: ownerKey });
     const tooLong = await api(checkPath(id, "theory-1"), "POST", { answer: "ж".repeat(MAX_ANSWER_LENGTH + 1), baseRevision: 0 });
     expect(tooLong.status).toBe(400);
     expect((await tooLong.json()).error).toBe(`Answer must not exceed ${MAX_ANSWER_LENGTH} characters.`);
@@ -404,8 +434,21 @@ describe("room owner credentials and progress", () => {
     expect(atLimit.status).toBe(200);
     expect(services.grade).toHaveBeenCalledTimes(1);
   });
+  it.each([[401, "OWNER_KEY_INVALID"], [402, "LLM_QUOTA_EXCEEDED"], [404, "LLM_MODEL_UNAVAILABLE"], [413, "LLM_INPUT_TOO_LONG"], [529, "LLM_UNAVAILABLE"]])("maps Anthropic failure %s", async (status, expectedCode) => {
+    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, "tutor", { provider: "anthropic", apiKey: ownerKey });
+    vi.mocked(services.grade).mockRejectedValueOnce(Anthropic.APIError.generate(status, { error: { message: ownerKey } }, ownerKey, new Headers()));
+    const payload = await (await api(checkPath(id, "theory-1"), "POST", { answer: "Answer", baseRevision: 0 })).json();
+    expect(payload.code).toBe(expectedCode); expect(JSON.stringify(payload)).not.toContain(ownerKey);
+  });
+  it("maps an invalid Gemini key and low Anthropic credit, both sent as 400", async () => {
+    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, "tutor", { provider: "gemini", apiKey: ownerKey });
+    vi.mocked(services.grade).mockRejectedValueOnce(new APIError(400, { message: "API key not valid. Please pass a valid API key." }, undefined, new Headers()));
+    expect((await (await api(checkPath(id, "theory-1"), "POST", { answer: "Answer", baseRevision: 0 })).json()).code).toBe("OWNER_KEY_INVALID");
+    vi.mocked(services.grade).mockRejectedValueOnce(Anthropic.APIError.generate(400, { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } }, undefined, new Headers()));
+    expect((await (await api(checkPath(id, "theory-1"), "POST", { answer: "Answer", baseRevision: 0 })).json()).code).toBe("LLM_QUOTA_EXCEEDED");
+  });
   it.each([[401, "invalid_api_key", "OWNER_KEY_INVALID"], [429, "insufficient_quota", "LLM_QUOTA_EXCEEDED"], [404, "model_not_found", "LLM_MODEL_UNAVAILABLE"], [500, "server_error", "LLM_UNAVAILABLE"], [400, "context_length_exceeded", "LLM_INPUT_TOO_LONG"], [413, "request_too_large", "LLM_INPUT_TOO_LONG"]])("maps provider failure %s without exposing credentials", async (status, code, expectedCode) => {
-    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, ownerKey);
+    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, "tutor", { apiKey: ownerKey, useForTranscriber: true });
     vi.mocked(services.grade).mockRejectedValueOnce(new APIError(Number(status), { code: String(code), message: ownerKey }, ownerKey, new Headers()));
     const response = await api(checkPath(id, "theory-1"), "POST", { answer: "Answer", baseRevision: 0 });
     const payload = await response.json();
@@ -432,7 +475,7 @@ describe("multi-chapter rooms", () => {
   });
 
   it("stores answers per chapter and scopes conflicts and broadcasts to the chapter", async () => {
-    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, ownerKey);
+    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, "tutor", { apiKey: ownerKey, useForTranscriber: true });
     const [first, second] = [chapters[0], chapters[1]];
     const answersBroadcast = vi.spyOn(application.realtime, "broadcastChapterAnswers");
     const summaryBroadcast = vi.spyOn(application.realtime, "broadcastRoomSummary");
@@ -454,7 +497,7 @@ describe("multi-chapter rooms", () => {
   });
 
   it("summarizes rooms with ascending chapters, starting at the first chapter with unsolved tasks", async () => {
-    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, ownerKey);
+    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, "tutor", { apiKey: ownerKey, useForTranscriber: true });
     const [first, second] = [chapters[0], chapters[1]];
     vi.mocked(services.grade).mockResolvedValueOnce({ rating: 5, comment: "" }).mockResolvedValueOnce({ rating: 3, comment: "" });
     await api(checkPath(id, "theory-1", first.id), "POST", { answer: "A", baseRevision: 0 });

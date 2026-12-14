@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { LangfuseSpanProcessor } from "@langfuse/otel";
-import { redactTraceSpan, redactTraceValue } from "./redaction.js";
+import { maskTraceData, redactTraceSpan, redactTraceValue } from "./redaction.js";
 
 describe("credential redaction before trace export", () => {
   it("masks OpenAI keys in text and credential fields in serialized metadata", () => {
@@ -8,6 +8,30 @@ describe("credential redaction before trace export", () => {
     expect(JSON.stringify(value)).not.toContain("private_123456");
     expect(JSON.stringify(value)).not.toContain("arbitrary-secret");
     expect(value).toMatchObject({ tokens: 12 });
+  });
+  it("masks text that only looks like JSON and logs the first failure without the text", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(redactTraceValue("plain answer with sk-proj-private_123456")).toBe("plain answer with [REDACTED]");
+      expect(error).not.toHaveBeenCalled();
+      expect(redactTraceValue("{ key: sk-proj-private_123456 }")).toBe("{ key: [REDACTED] }");
+      expect(redactTraceValue("{ return x; }")).toBe("{ return x; }");
+      expect(redactTraceValue("[REDACTED]")).toBe("[REDACTED]");
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(error.mock.calls)).not.toContain("private_123456");
+    } finally { error.mockRestore(); }
+  });
+  it("masks API key headers by name", () => {
+    const value = redactTraceValue({ headers: { "x-api-key": "arbitrary-secret", "X-Goog-Api-Key": "arbitrary-secret", "content-type": "application/json" } });
+    expect(JSON.stringify(value)).not.toContain("arbitrary-secret");
+    expect(value).toMatchObject({ headers: { "content-type": "application/json" } });
+  });
+  it("masks provider keys in data passed to the Langfuse mask callback", () => {
+    const masked = maskTraceData({ data: JSON.stringify({ input: "keys sk-ant-private_123456 and AIzaPrivate_123456", model: "claude-opus-5-5" }) });
+    expect(masked).not.toContain("private_123456");
+    expect(masked).not.toContain("Private_123456");
+    expect(JSON.parse(masked)).toMatchObject({ model: "claude-opus-5-5" });
+    expect(maskTraceData({ data: { note: "sk-proj-private_123456" } })).toEqual({ note: "[REDACTED]" });
   });
   it("also redacts provider errors that bypass the standard mask callback", () => {
     const span = {

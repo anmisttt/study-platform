@@ -36,15 +36,28 @@ export type RoomChapterSummary = {
 
 export type RoomSummary = {
   roomId: string;
-  hasOwnerLlmKey: boolean;
+  hasTutorKey: boolean;
+  hasTranscriberKey: boolean;
   chapters: RoomChapterSummary[];
 };
 
-export type LlmKeyStatus = { configured: boolean; lastFour: string | null; updatedAt: string | null };
+export const LLM_PROVIDERS = ["openai", "anthropic", "gemini", "openrouter"] as const;
+export type LlmProvider = (typeof LLM_PROVIDERS)[number];
+export const LLM_PROVIDER_NAMES: Record<LlmProvider, string> = {
+  openai: "OpenAI", anthropic: "Anthropic", gemini: "Google Gemini", openrouter: "OpenRouter",
+};
+export const LLM_PURPOSES = ["tutor", "transcriber"] as const;
+export type LlmPurpose = (typeof LLM_PURPOSES)[number];
+/** Voice input streams through OpenAI Realtime, which no other provider offers. */
+export const PURPOSE_PROVIDERS: Record<LlmPurpose, readonly LlmProvider[]> = { tutor: LLM_PROVIDERS, transcriber: ["openai"] };
+export type LlmKeyStatus = { configured: boolean; provider: LlmProvider | null; lastFour: string | null; updatedAt: string | null };
+export type LlmKeys = Record<LlmPurpose, LlmKeyStatus>;
+/** `useForTranscriber` also saves the key as the transcriber key; tutor purpose with OpenAI only. */
+export type LlmKeyRequest = { provider: LlmProvider; apiKey: string; useForTranscriber?: boolean };
 export type UserProfile = {
   id: string;
   email: string;
-  llmKey: LlmKeyStatus;
+  llmKeys: LlmKeys;
 };
 export type RoomProgress = {
   checked: number;

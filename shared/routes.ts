@@ -1,3 +1,5 @@
+import type { LlmPurpose } from "./api";
+
 export type QuestionType = "theory" | "practice";
 
 export function formatQuestionRef(type: QuestionType, zeroBasedIndex: number): string {
@@ -38,4 +40,8 @@ export function roomWebSocketPath(roomId: string): string {
 
 export function realtimeTranscriptionTokenPath(): string {
   return "/realtime/transcription-token";
+}
+
+export function llmKeyApiPath(purpose: LlmPurpose): string {
+  return `/me/llm-keys/${purpose}`;
 }

@@ -1,7 +1,8 @@
 import type { Response } from "express";
 import Database from "better-sqlite3";
 import type { RoomChapterAnswers } from "@study-platform/shared";
-import { APIError, APIConnectionError, APIConnectionTimeoutError } from "openai";
+import Anthropic from "@anthropic-ai/sdk";
+import { APIError, APIConnectionError } from "openai";
 import { ConflictError, HttpError, isHttpError } from "../errors.js";
 
 export function respondWithError(res: Response, error: unknown, fallbackMessage = "Internal server error.", options?: { answers?: RoomChapterAnswers }): void {
@@ -14,15 +15,19 @@ export function respondWithError(res: Response, error: unknown, fallbackMessage 
     res.status(409).json({ error: error.message, code: "REVISION_CONFLICT", ...(options?.answers ? { answers: options.answers } : {}) });
   } else if (isHttpError(error)) {
     res.status(error.statusCode).json({ error: error.message, code: error.statusCode === 404 ? "NOT_FOUND" : "INVALID_REQUEST" });
-  } else if (error instanceof APIConnectionTimeoutError || error instanceof APIConnectionError) {
+  } else if (error instanceof APIConnectionError || error instanceof Anthropic.APIConnectionError) {
     res.status(503).json({ code: "LLM_UNAVAILABLE", error: "The AI provider could not be reached. Please try again." });
-  } else if (error instanceof APIError && (error.status === 413 || error.code === "context_length_exceeded" || error.code === "string_above_max_length" || /request too large|maximum context length/i.test(error.message))) {
-    console.error("AI provider rejected the input as too long", { status: error.status, code: error.code });
+  } else if ((error instanceof APIError || error instanceof Anthropic.APIError) && (error.status === 413
+    || (error instanceof APIError && (error.code === "context_length_exceeded" || error.code === "string_above_max_length"))
+    || /request too large|maximum context length|prompt is too long/i.test(error.message))) {
+    console.error("AI provider rejected the input as too long", { status: error.status, code: error instanceof APIError ? error.code : undefined });
     res.status(422).json({ code: "LLM_INPUT_TOO_LONG", error: "Your answer is too long for the AI to process. Please shorten it and try again." });
-  } else if (error instanceof APIError) {
-    const quota = error.code === "insufficient_quota";
-    const invalid = error.status === 401;
-    const model = error.status === 403 || error.status === 404 || error.code === "model_not_found";
+  } else if (error instanceof APIError || error instanceof Anthropic.APIError) {
+    // OpenRouter reports exhausted credit as 402, OpenAI as insufficient_quota; Gemini and Anthropic use 400.
+    const quota = error.status === 402 || (error instanceof APIError && error.code === "insufficient_quota")
+      || (error.status === 400 && /credit balance is too low/i.test(error.message));
+    const invalid = error.status === 401 || (error.status === 400 && /api key not valid|API_KEY_INVALID/i.test(error.message));
+    const model = error.status === 403 || error.status === 404 || (error instanceof APIError && error.code === "model_not_found");
     res.status(invalid || model ? 422 : 503).json({
       code: invalid ? "OWNER_KEY_INVALID" : quota ? "LLM_QUOTA_EXCEEDED" : model ? "LLM_MODEL_UNAVAILABLE" : error.status === 429 ? "LLM_RATE_LIMITED" : "LLM_UNAVAILABLE",
       error: invalid ? "The room owner's AI provider key is invalid. Ask them to replace it."

@@ -18,9 +18,11 @@ function requireRoom(roomId: string | null, roomsDb: RoomsDb): string {
 
 export function getRoomSummary(roomId: string | null, roomsDb: RoomsDb): RoomSummary {
   const id = requireRoom(roomId, roomsDb);
+  const keys = roomsDb.ownerKeyPurposes(id);
   return {
     roomId: id,
-    hasOwnerLlmKey: roomsDb.hasOwnerLlmKey(id),
+    hasTutorKey: keys.has("tutor"),
+    hasTranscriberKey: keys.has("transcriber"),
     chapters: roomChapterSummaries(roomsDb.listCheckedAnswers(id)),
   };
 }
