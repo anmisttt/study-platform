@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import Database from "better-sqlite3";
-import type { QuestionType, RoomAnswerFields, RoomParticipationResult } from "@study-platform/shared";
+import type { LlmPurpose, QuestionType, RoomAnswerFields, RoomParticipationResult } from "@study-platform/shared";
 import { ConflictError, NotFoundError, ServerError } from "../errors.js";
 import { Db } from "./db.js";
 import { DATABASE_SCHEMA, SCHEMA_VERSION } from "./schemas.js";
@@ -93,8 +93,8 @@ export class RoomsDb extends Db {
     return this.run("DELETE FROM rooms WHERE id = ? AND owner_user_id = ?", [roomId, userId]).changes > 0;
   }
 
-  hasOwnerLlmKey(roomId: string): boolean {
-    return Boolean(this.get("SELECT 1 FROM rooms r JOIN user_llm_credentials c ON c.user_id = r.owner_user_id WHERE r.id = ?", [roomId]));
+  ownerKeyPurposes(roomId: string): Set<LlmPurpose> {
+    return new Set(this.all<{ purpose: LlmPurpose }>("SELECT k.purpose FROM rooms r JOIN user_llm_credentials k ON k.user_id = r.owner_user_id WHERE r.id = ?", [roomId]).map(row => row.purpose));
   }
 
   assertAnswerRevision(roomId: string, chapterId: string, type: QuestionType, index: number, revision: number): void {
@@ -207,7 +207,7 @@ export class RoomsDb extends Db {
     const version = this.db.pragma("user_version", { simple: true }) as number;
     if (version < SCHEMA_VERSION) {
       throw new Error(`Database schema version ${version} is older than ${SCHEMA_VERSION}. `
-        + "Upgrade it by starting a release that still includes the answers-table migrations, then this one.");
+        + "It can no longer be upgraded automatically.");
     }
     this.db.transaction(() => this.db.exec(DATABASE_SCHEMA))();
   }

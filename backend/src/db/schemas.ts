@@ -49,13 +49,16 @@ CREATE TABLE IF NOT EXISTS answers (
   PRIMARY KEY (room_id, chapter_id, question_type, question_index)
 );
 
+-- One key per user and purpose. Providers are validated by the app, so adding one needs no table rebuild.
 CREATE TABLE IF NOT EXISTS user_llm_credentials (
-  user_id TEXT PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
-  provider TEXT NOT NULL CHECK(provider = 'openai'),
+  user_id TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL CHECK (purpose IN ('tutor', 'transcriber')),
+  provider TEXT NOT NULL DEFAULT 'openai',
   ciphertext TEXT NOT NULL, nonce TEXT NOT NULL, auth_tag TEXT NOT NULL,
   encryption_version INTEGER NOT NULL, last_four TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, purpose)
 );
 
 CREATE TABLE IF NOT EXISTS room_participants (
@@ -104,6 +107,6 @@ END;
 
 /**
  * Bumped with every incompatible schema change; PRAGMA user_version stores it. The migrations
- * that brought databases to version 3 have been removed now that production is on it.
+ * that brought databases to version 4 have been removed now that production is on it.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;

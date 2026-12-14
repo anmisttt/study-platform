@@ -3,10 +3,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useAuth } from "../auth/context";
 import { useRoomParticipation } from "./useRoomParticipation";
+import { noLlmKeys } from "../test/fixtures";
 
 vi.mock("../auth/context", () => ({ useAuth: vi.fn() }));
 let auth: ReturnType<typeof useAuth>;
-const profile = { id: "user-a", email: "a@example.com", llmKey: { configured: false, lastFour: null, updatedAt: null } };
+const profile = { id: "user-a", email: "a@example.com", llmKeys: noLlmKeys };
 function response(payload: unknown, status = 200) { return new Response(JSON.stringify(payload), { status }); }
 function registrations() { return vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/participants/me")); }
 

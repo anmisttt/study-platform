@@ -190,7 +190,7 @@ describe("useCollaborativeDraft", () => {
     await connectAndSnapshot(harness);
     expect(harness.ws().sentMessagesOfType("watch_chapter")).toEqual([{ type: "watch_chapter", chapterId: "first_chapter" }]);
 
-    const summary = { roomId: roomAnswers.roomId, hasOwnerLlmKey: true, chapters: [] };
+    const summary = { roomId: roomAnswers.roomId, hasTutorKey: true, hasTranscriberKey: true, chapters: [] };
     await act(async () => {
       harness.ws().simulateMessage(JSON.stringify({ type: "room_summary", summary }));
       harness.ws().simulateMessage(JSON.stringify({ type: "room_snapshot", answers: roomAnswers }));

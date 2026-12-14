@@ -11,7 +11,7 @@ import {
 
 const ROOM = "room1";
 const Q = "practice-1";
-const summaryFor = (roomId: string): RoomSummary => ({ roomId, hasOwnerLlmKey: false, chapters: [] });
+const summaryFor = (roomId: string): RoomSummary => ({ roomId, hasTutorKey: false, hasTranscriberKey: false, chapters: [] });
 const answersFor = (roomId: string, chapterId: string): RoomChapterAnswers => ({ roomId, chapterId, theory: [], practice: [] });
 const hasQuestion = (_chapterId: string, questionId: string): boolean => questionId === Q;
 
@@ -108,7 +108,7 @@ describe("RoomsWebSocketServer", () => {
     await b.expectNoMessage((message) => message.type === "room_snapshot");
     await otherRoom.expectNoMessage((message) => message.type === "room_snapshot");
 
-    const summary = { ...summaryFor(ROOM), hasOwnerLlmKey: true };
+    const summary = { ...summaryFor(ROOM), hasTutorKey: true };
     server.webSocketServer.broadcastRoomSummary(summary);
     expect(await a.waitForType("room_summary")).toEqual({ type: "room_summary", summary });
     expect(await b.waitForType("room_summary")).toEqual({ type: "room_summary", summary });

@@ -1,9 +1,14 @@
-import type { Chapter, ChapterMeta, RoomChapterAnswers } from "@study-platform/shared";
+import type { Chapter, ChapterMeta, LlmKeys, RoomChapterAnswers } from "@study-platform/shared";
 import type { ChapterSession, PracticeQuestionItem, TheoryQuestionItem } from "../components/contest-types";
 import { createInitialChapterSession } from "../components/contest-types";
 import { mergeRoomAnswersIntoSession } from "../utils/room";
 
 export const API_BASE = "http://localhost/api";
+
+export const noLlmKeys: LlmKeys = {
+  tutor: { configured: false, provider: null, lastFour: null, updatedAt: null },
+  transcriber: { configured: false, provider: null, lastFour: null, updatedAt: null },
+};
 
 export const chapterMeta: ChapterMeta = {
   id: "first_chapter",

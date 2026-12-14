@@ -7,16 +7,17 @@ React + Vite single-page app for the Study Platform. It renders a chapter table 
 - React 19 + React Router 7
 - Vite 8 (TypeScript)
 - Yjs for real-time collaborative drafts (synced over WebSocket)
-- Web Speech API for optional voice input
+- OpenAI Realtime transcription (WebRTC) for optional voice input
 - Shared types from `@study-platform/shared` (the sibling `shared` package)
 
 ## Features
 
 - Chapter list / table of contents with on-demand chapter details
 - Practice flow over theory and practice questions
-- Answer checking against the backend (OpenAI grading: `rating`, `comment`, and saved `revision`)
+- Answer checking against the backend with the room owner's tutor key (OpenAI, Anthropic, Google Gemini or OpenRouter), returning `rating`, `comment`, and saved `revision`
 - Collaborative drafts: answers are shared per `roomId` via Yjs and persisted locally
-- Voice input via the browser Speech Recognition API
+- Voice input through OpenAI Realtime with the room owner's transcriber key (OpenAI only)
+- Profile page where the owner saves the tutor and transcriber keys, each with its provider
 - Per-question timer and formatted question/answer text
 
 ## Project structure

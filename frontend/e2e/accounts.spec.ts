@@ -25,10 +25,14 @@ test("verified account manages its profile, key, rooms and shared progress", asy
   await expect(page.getByRole("link", { name: "Profile" }).locator("svg")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Personal details" })).toHaveCount(0);
   await expect(page.getByLabel("Name")).toHaveCount(0);
-  await page.getByLabel("API key", { exact: true }).fill("sk-browser-owner-private-123456");
-  await page.getByRole("button", { name: "Save key", exact: true }).click();
-  await expect(page.getByText("Saved key ending in 3456")).toBeVisible();
-  await expect(page.getByLabel("Replace API key")).toHaveValue("");
+  const tutorKey = page.getByRole("region", { name: "Tutor", exact: true });
+  await tutorKey.getByRole("button", { name: "Add key" }).click();
+  await tutorKey.getByLabel("Also use for voice input").check();
+  await tutorKey.getByLabel("API key", { exact: true }).fill("sk-browser-owner-private-123456");
+  await tutorKey.getByRole("button", { name: "Save key", exact: true }).click();
+  await expect(tutorKey.locator(".key-status")).toHaveText(/OpenAI.*3456/);
+  await expect(page.getByRole("region", { name: "Transcriber", exact: true }).locator(".key-status")).toHaveText(/OpenAI.*3456/);
+  await expect(tutorKey.getByLabel("API key", { exact: true })).toHaveCount(0);
   expect(authChecks).toHaveLength(0);
   await page.goto("/chapters/1/overview");
   await page.getByRole("button", { name: "Create a room", exact: true }).click();
@@ -59,8 +63,8 @@ test("verified account manages its profile, key, rooms and shared progress", asy
   await page.screenshot({ path: testInfo.outputPath("profile-mobile.png"), fullPage: true });
   await page.setViewportSize({ width: 1280, height: 720 });
   const checksBeforeRemoval = authChecks.length;
-  await page.getByRole("button", { name: "Remove key" }).click();
-  await expect(page.getByText("No key saved")).toBeVisible();
+  await tutorKey.getByRole("button", { name: "Remove" }).click();
+  await expect(tutorKey.getByText("Not set")).toBeVisible();
   expect(authChecks).toHaveLength(checksBeforeRemoval);
   await guestPage.getByRole("button", { name: "Try again" }).click();
   await expect(guestPage.getByRole("button", { name: "Check", exact: true })).toBeDisabled();
@@ -86,9 +90,11 @@ test("verified account manages its profile, key, rooms and shared progress", asy
 
 test("a room stays selected across chapters and its profile card lists every answered chapter", async ({ page }) => {
   await register(page, `multi-${Date.now()}@example.com`);
-  await page.getByLabel("API key", { exact: true }).fill("sk-browser-owner-private-123456");
-  await page.getByRole("button", { name: "Save key", exact: true }).click();
-  await expect(page.getByText("Saved key ending in 3456")).toBeVisible();
+  const tutorKey = page.getByRole("region", { name: "Tutor", exact: true });
+  await tutorKey.getByRole("button", { name: "Add key" }).click();
+  await tutorKey.getByLabel("API key", { exact: true }).fill("sk-browser-owner-private-123456");
+  await tutorKey.getByRole("button", { name: "Save key", exact: true }).click();
+  await expect(tutorKey.locator(".key-status")).toHaveText(/OpenAI.*3456/);
 
   await page.goto("/chapters/1/overview");
   await page.getByRole("button", { name: "Create a room", exact: true }).click();

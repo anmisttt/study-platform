@@ -1,7 +1,7 @@
 import cors from "cors";
 import express, { type Request, type Response, type NextFunction } from "express";
 import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
-import { formatQuestionRef, realtimeTranscriptionTokenPath, type CheckResult, type QuestionType } from "@study-platform/shared";
+import { formatQuestionRef, LLM_PURPOSES, realtimeTranscriptionTokenPath, type CheckResult, type LlmProvider, type LlmPurpose, type QuestionType } from "@study-platform/shared";
 import { chapters, getChapterById } from "./chapters.js";
 import { createAuth, type SendEmail } from "./auth.js";
 import type { AppConfig } from "./config.js";
@@ -23,12 +23,12 @@ import { tutorEvaluationRequestForItem, type TutorEvaluationRequest } from "./pr
 import { Transcriber, type TranscriptionClientSecret } from "./services/transcriber.js";
 
 export type LlmServices = {
-  grade: (apiKey: string, type: QuestionType, request: TutorEvaluationRequest, trace: TutorTraceContext) => Promise<CheckResult>;
+  grade: (key: { provider: LlmProvider; apiKey: string }, type: QuestionType, request: TutorEvaluationRequest, trace: TutorTraceContext) => Promise<CheckResult>;
   transcribe: (apiKey: string, languages: string[], safetyIdentifier: string) => Promise<TranscriptionClientSecret>;
 };
 const defaultLlm: LlmServices = {
-  grade: async (apiKey, type, request, trace) => new Tutor({
-    apiKey, systemPrompt: await loadSystemPrompt(type), model: "gpt-5.5", temperature: 1,
+  grade: async ({ provider, apiKey }, type, request, trace) => new Tutor({
+    provider, apiKey, systemPrompt: await loadSystemPrompt(type), temperature: 1,
   }).evaluateAnswer(request, trace),
   transcribe: (apiKey, languages, safetyIdentifier) => new Transcriber({ apiKey }).createTranscriptionClientSecret({ languages, safetyIdentifier }),
 };
@@ -68,11 +68,16 @@ export function createApplication({ roomsDb, config, sendEmail, llm = defaultLlm
     if (!current) throw new HttpError(401, "AUTH_REQUIRED", "Please sign in to continue.");
     return current.user;
   }
-  function ownerKey(roomId: string) {
+  function ownerKey(roomId: string, purpose: LlmPurpose) {
     const room = roomsDb.getRoom(roomId);
     if (!room) throw new NotFoundError("Room not found.");
     if (!room.owner_user_id) throw new HttpError(403, "OWNER_KEY_MISSING", "This legacy room has no owner. Sign in and create a new room to use AI features.");
-    return { ownerId: room.owner_user_id, apiKey: accounts.decryptKey(room.owner_user_id) };
+    return { ownerId: room.owner_user_id, key: accounts.decryptKey(room.owner_user_id, purpose) };
+  }
+  function readPurpose(req: Request): LlmPurpose {
+    const purpose = readParam(req.params.purpose);
+    if (!LLM_PURPOSES.includes(purpose as LlmPurpose)) throw new NotFoundError("Unknown key purpose.");
+    return purpose as LlmPurpose;
   }
   function broadcastOwnedRooms(userId: string) {
     for (const room of roomsDb.listOwnedRooms(userId)) realtime.broadcastRoomSummary(getRoomSummary(room.id, roomsDb));
@@ -101,15 +106,15 @@ export function createApplication({ roomsDb, config, sendEmail, llm = defaultLlm
     }
     res.status(204).end();
   });
-  app.put("/me/llm-key", async (req, res) => {
+  app.put("/me/llm-keys/:purpose", async (req, res) => {
     const user = await requireUser(req);
-    accounts.saveKey(user.id, req.body?.apiKey);
+    accounts.saveKey(user.id, readPurpose(req), req.body);
     broadcastOwnedRooms(user.id);
     res.json(accounts.keyStatus(user.id));
   });
-  app.delete("/me/llm-key", async (req, res) => {
+  app.delete("/me/llm-keys/:purpose", async (req, res) => {
     const user = await requireUser(req);
-    accounts.removeKey(user.id);
+    accounts.removeKey(user.id, readPurpose(req));
     broadcastOwnedRooms(user.id);
     res.json(accounts.keyStatus(user.id));
   });
@@ -155,13 +160,13 @@ export function createApplication({ roomsDb, config, sendEmail, llm = defaultLlm
       questionId = formatQuestionRef(resolved.type, resolved.index);
       key = `${roomId}:${chapterId}:${questionId}`;
       const actor = await session(req);
-      const { ownerId, apiKey } = ownerKey(roomId);
+      const { ownerId, key: tutorKey } = ownerKey(roomId, "tutor");
       roomsDb.assertAnswerRevision(roomId, chapter.id, resolved.type, resolved.index, baseRevision);
       if (inFlight.has(key)) throw new HttpError(409, "ALREADY_CHECKING", "This question is already being checked.");
       inFlight.add(key);
       acquired = true;
       realtime.setChecking(roomId, chapterId, questionId, true);
-      const result = await llm.grade(apiKey, resolved.type, tutorEvaluationRequestForItem(answer, resolved.item), {
+      const result = await llm.grade(tutorKey, resolved.type, tutorEvaluationRequestForItem(answer, resolved.item), {
         userId: ownerId, sessionId: roomId,
         metadata: {
           chapterId: chapter.id,
@@ -185,9 +190,9 @@ export function createApplication({ roomsDb, config, sendEmail, llm = defaultLlm
   app.post(realtimeTranscriptionTokenPath(), async (req, res) => {
     const roomId = readParam(req.body?.roomId);
     if (!roomId) throw new HttpError(400, "ROOM_REQUIRED", "A room is required for voice input.");
-    const { ownerId, apiKey } = ownerKey(roomId);
+    const { ownerId, key } = ownerKey(roomId, "transcriber");
     const languages = Array.isArray(req.body?.languages) ? req.body.languages.filter((v: unknown): v is string => typeof v === "string").slice(0, 5) : [];
-    res.json(await llm.transcribe(apiKey, languages, `${ownerId}:${roomId}`));
+    res.json(await llm.transcribe(key.apiKey, languages, `${ownerId}:${roomId}`));
   });
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => { if (res.headersSent) { _next(error); return; } respondWithError(res, error); });
   return { app, auth, accounts, realtime };

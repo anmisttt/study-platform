@@ -9,9 +9,10 @@ describe("parseServerMessage", () => {
   });
 
   it("accepts a room summary and rejects malformed room messages", () => {
-    const summary = { roomId: "ABC123", hasOwnerLlmKey: false, chapters: [] };
+    const summary = { roomId: "ABC123", hasTutorKey: false, hasTranscriberKey: true, chapters: [] };
     expect(parseServerMessage(JSON.stringify({ type: "room_summary", summary }))).toEqual({ type: "room_summary", summary });
-    expect(parseServerMessage(JSON.stringify({ type: "room_summary", summary: { ...summary, hasOwnerLlmKey: "no" } }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ type: "room_summary", summary: { ...summary, hasTutorKey: "no" } }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ type: "room_summary", summary: { roomId: "ABC123", hasOwnerLlmKey: true, chapters: [] } }))).toBeNull();
     expect(parseServerMessage(JSON.stringify({ type: "room_snapshot", answers: { ...roomAnswers, chapterId: 1 } }))).toBeNull();
   });
 

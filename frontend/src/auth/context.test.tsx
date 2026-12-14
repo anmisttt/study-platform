@@ -3,8 +3,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "./context";
 import { ApiRequestError, request } from "./client";
+import { noLlmKeys } from "../test/fixtures";
 
-const profile = { id: "user-a", email: "a@example.com", llmKey: { configured: false, lastFour: null, updatedAt: null } };
+const profile = { id: "user-a", email: "a@example.com", llmKeys: noLlmKeys };
 function response(payload: unknown, status = 200) { return new Response(JSON.stringify(payload), { status }); }
 function wrapper({ children }: { children: ReactNode }) {
   return <StrictMode><AuthProvider>{children}</AuthProvider></StrictMode>;
@@ -97,13 +98,13 @@ it("keeps a pending initial auth check from restoring the profile after sign-out
 it("updates key status from an action response without fetching the profile again", async () => {
   const { result } = renderHook(useAuth, { wrapper });
   await waitFor(() => expect(result.current.profile).toEqual(profile));
-  const llmKey = { configured: true, lastFour: "1234", updatedAt: "2026-10-11T00:00:00Z" };
-  await act(async () => { result.current.updateKeyStatus(llmKey); });
-  expect(result.current.profile).toEqual({ ...profile, llmKey });
+  const llmKeys = { ...noLlmKeys, tutor: { configured: true, provider: "anthropic" as const, lastFour: "1234", updatedAt: "2026-10-11T00:00:00Z" } };
+  await act(async () => { result.current.updateKeyStatus(llmKeys); });
+  expect(result.current.profile).toEqual({ ...profile, llmKeys });
   expect(fetch).toHaveBeenCalledOnce();
   vi.mocked(fetch).mockResolvedValueOnce(response({ success: true }));
   await act(async () => { await result.current.signOut(); });
-  await act(async () => { result.current.updateKeyStatus(llmKey); });
+  await act(async () => { result.current.updateKeyStatus(llmKeys); });
   expect(result.current.profile).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(2);
 });

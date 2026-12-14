@@ -1,10 +1,10 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { LlmKeyStatus, UserProfile } from "@study-platform/shared";
+import type { LlmKeys, UserProfile } from "@study-platform/shared";
 import { authRequest, request } from "./client";
 
 type AuthState = {
   profile: UserProfile | null; loading: boolean; error: string;
-  updateKeyStatus: (llmKey: LlmKeyStatus) => void;
+  updateKeyStatus: (llmKeys: LlmKeys) => void;
   signOut: () => Promise<void>;
 };
 const AuthContext = createContext<AuthState>({ profile: null, loading: false, error: "", updateKeyStatus: () => {}, signOut: async () => {} });
@@ -36,8 +36,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener("session-expired", expired);
     return () => { controller.abort(); window.removeEventListener("session-expired", expired); };
   }, []);
-  const updateKeyStatus = (llmKey: LlmKeyStatus) => {
-    setProfile(current => current ? { ...current, llmKey } : null);
+  const updateKeyStatus = (llmKeys: LlmKeys) => {
+    setProfile(current => current ? { ...current, llmKeys } : null);
   };
   const signOut = async () => {
     await authRequest("/sign-out", {});
