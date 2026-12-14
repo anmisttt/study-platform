@@ -27,7 +27,7 @@ export class Accounts {
   }
 
   saveKey(userId: string, value: unknown): void {
-    if (typeof value !== "string" || value.trim().length < 10 || value.trim().length > 1024 || /\s/.test(value.trim())) throw new UserError("Enter a valid OpenAI API key.");
+    if (typeof value !== "string" || value.trim().length < 10 || value.trim().length > 1024 || /\s/.test(value.trim())) throw new UserError("Enter a valid AI provider API key.");
     const key = value.trim();
     const nonce = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", this.key, nonce);
@@ -51,7 +51,7 @@ export class Accounts {
 
   decryptKey(userId: string): string {
     const row = this.db.prepare("SELECT * FROM user_llm_credentials WHERE user_id = ?").get(userId) as Credential | undefined;
-    if (!row) throw new HttpError(403, "OWNER_KEY_MISSING", "The room owner needs to add an OpenAI key in their profile.");
+    if (!row) throw new HttpError(403, "OWNER_KEY_MISSING", "The room owner needs to add an AI provider key in their profile.");
     try {
       if (row.encryption_version !== 1) throw new Error();
       const decipher = createDecipheriv("aes-256-gcm", this.key, Buffer.from(row.nonce, "base64"));
@@ -59,7 +59,7 @@ export class Accounts {
       decipher.setAuthTag(Buffer.from(row.auth_tag, "base64"));
       return Buffer.concat([decipher.update(Buffer.from(row.ciphertext, "base64")), decipher.final()]).toString("utf8");
     } catch {
-      throw new HttpError(503, "OWNER_KEY_UNAVAILABLE", "The saved OpenAI key cannot be read. Please ask the room owner to replace it.");
+      throw new HttpError(503, "OWNER_KEY_UNAVAILABLE", "The saved AI provider key cannot be read. Please ask the room owner to replace it.");
     }
   }
 }

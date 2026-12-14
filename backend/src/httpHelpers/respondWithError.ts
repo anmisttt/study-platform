@@ -15,7 +15,7 @@ export function respondWithError(res: Response, error: unknown, fallbackMessage 
   } else if (isHttpError(error)) {
     res.status(error.statusCode).json({ error: error.message, code: error.statusCode === 404 ? "NOT_FOUND" : "INVALID_REQUEST" });
   } else if (error instanceof APIConnectionTimeoutError || error instanceof APIConnectionError) {
-    res.status(503).json({ code: "LLM_UNAVAILABLE", error: "OpenAI could not be reached. Please try again." });
+    res.status(503).json({ code: "LLM_UNAVAILABLE", error: "The AI provider could not be reached. Please try again." });
   } else if (error instanceof APIError && (error.status === 413 || error.code === "context_length_exceeded" || error.code === "string_above_max_length" || /request too large|maximum context length/i.test(error.message))) {
     console.error("AI provider rejected the input as too long", { status: error.status, code: error.code });
     res.status(422).json({ code: "LLM_INPUT_TOO_LONG", error: "Your answer is too long for the AI to process. Please shorten it and try again." });
@@ -25,10 +25,10 @@ export function respondWithError(res: Response, error: unknown, fallbackMessage 
     const model = error.status === 403 || error.status === 404 || error.code === "model_not_found";
     res.status(invalid || model ? 422 : 503).json({
       code: invalid ? "OWNER_KEY_INVALID" : quota ? "LLM_QUOTA_EXCEEDED" : model ? "LLM_MODEL_UNAVAILABLE" : error.status === 429 ? "LLM_RATE_LIMITED" : "LLM_UNAVAILABLE",
-      error: invalid ? "The room owner's OpenAI key is invalid. Ask them to replace it."
-        : quota ? "The room owner's OpenAI account has insufficient quota."
-        : model ? "The room owner's OpenAI key cannot access the required model."
-        : "OpenAI is temporarily unavailable. Please try again.",
+      error: invalid ? "The room owner's AI provider key is invalid. Ask them to replace it."
+        : quota ? "The room owner's AI provider account has insufficient quota."
+        : model ? "The room owner's AI provider key cannot access the required model."
+        : "The AI provider is temporarily unavailable. Please try again.",
     });
   } else {
     // Provider SDK errors may embed Authorization headers. Do not serialize them.
