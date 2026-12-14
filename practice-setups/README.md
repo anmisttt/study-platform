@@ -61,7 +61,7 @@ Task assets are the source of truth. There is no generated manifest or per-task 
 
 Do this only when the exercise needs a containerized service or dependencies that should be packaged for the learner.
 
-Before writing setup assets, verify how practitioners perform the task using current official documentation: identify the real product, native client/API, configuration and data files, normal command sequence, and expected signals. Package and expose those same instruments in the lab. Reduce scale to fit a laptop, but do not replace a Docker-runnable real tool or workflow with a custom simulator, mock, or hand-written approximation.
+Before writing setup assets, verify the real-world tool and workflow as the [practice styleguide](../.agents/skills/validate-practice-tasks/STYLEGUIDE.md#11-real-world-tools-and-workflow) requires, then package and expose those same instruments in the lab.
 
 1. Add `tasks/chN-pI/scaffold/` and the task-specific inputs: `seed.sql` for a PostgreSQL image and, when needed, `requirements.txt` for a delivery image.
 2. Add one object to `POSTGRES_TASKS`, `DELIVERY_TASKS`, or `NODE_DELIVERY_TASKS` in `docker-bake.hcl`, including its database name or any OS packages when that image kind needs them.
