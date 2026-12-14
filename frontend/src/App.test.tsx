@@ -262,7 +262,7 @@ describe("App routing", () => {
 
     expect(await screen.findByText("What is a B-tree?")).toBeVisible();
     expect(screen.getByPlaceholderText("Type your answer in any language...")).toBeEnabled();
-    expect(screen.queryByText(/AI features need an OpenAI key/)).toBeNull();
+    expect(screen.queryByText(/AI features need an AI provider key/)).toBeNull();
     expect(webSocketCount).toBe(1);
   });
 

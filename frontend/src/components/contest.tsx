@@ -597,7 +597,7 @@ function Contest({
 
         {!isReadOnly && hasOwnerLlmKey === false && (
           <p className="room-key-notice">
-            AI features need an OpenAI key from this room’s owner.{" "}
+            AI features need an AI provider key from this room’s owner.{" "}
             <a href={`/profile?returnTo=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`}>
               Manage your key in Profile
             </a>

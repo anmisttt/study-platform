@@ -169,7 +169,7 @@ export function createApplication({ roomsDb, config, sendEmail, llm = defaultLlm
           actorId: actor?.user.id ?? "anonymous",
         },
       });
-      if (!Number.isFinite(result.rating) || result.rating < 1 || result.rating > 5 || typeof result.comment !== "string") throw new HttpError(502, "LLM_INVALID_RESULT", "OpenAI returned an invalid grade. Please try again.");
+      if (!Number.isFinite(result.rating) || result.rating < 1 || result.rating > 5 || typeof result.comment !== "string") throw new HttpError(502, "LLM_INVALID_RESULT", "The AI provider returned an invalid grade. Please try again.");
       const revision = roomsDb.updateAnswer({ roomId, chapterId: chapter.id, type: resolved.type, questionIndex: resolved.index, user_answer: answer, rating: result.rating, comment: result.comment, baseRevision });
       realtime.broadcastChapterAnswers(getRoomChapterAnswers(roomId, chapterId, roomsDb));
       realtime.broadcastRoomSummary(getRoomSummary(roomId, roomsDb));
