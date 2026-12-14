@@ -9,25 +9,25 @@ from node import Node
 import raft_pb2
 
 
-def load(data_dir):
-    node = Node("n1", {"n2": "unused", "n3": "unused"}, data_dir, 0.15, 0.3)
+def load(data_dir, peers=("n2", "n3")):
+    node = Node("n1", {p: "unused" for p in peers}, data_dir, 0.15, 0.3)
     node.event = lambda *args, **fields: None
     return node
 
 
-def make_node(data_dir, term=0, log=(), role="follower"):
-    node = load(data_dir)
+def make_node(data_dir, term=0, log=(), role="follower", peers=("n2", "n3")):
+    node = load(data_dir, peers)
     node.current_term = term
     node.log = [{"term": t, "command": c} for t, c in log]
     node.role = role
     return node
 
 
-def make_leader(data_dir, term, log):
-    node = make_node(data_dir, term, log, role="leader")
+def make_leader(data_dir, term, log, peers=("n2", "n3")):
+    node = make_node(data_dir, term, log, "leader", peers)
     node.leader_id = "n1"
-    node.next_index = {"n2": len(log) + 1, "n3": len(log) + 1}
-    node.match_index = {"n2": 0, "n3": 0}
+    node.next_index = {p: len(log) + 1 for p in peers}
+    node.match_index = {p: 0 for p in peers}
     return node
 
 
@@ -51,9 +51,12 @@ def test_stale_term_is_refused(tmp):
            "RequestVote from an older term returns (your term, False)")
     append = raft_pb2.AppendRequest(term=2, leader_id="n2", prev_log_index=0, prev_log_term=0,
                                     entries=entries((2, "set b 2")), leader_commit=0)
+    deadline = node.deadline
     expect(node.append_entries(append), (3, False),
            "AppendEntries from an older term returns (your term, False)")
     expect(log_of(node), [(1, "set a 1")], "A refused AppendEntries leaves the log unchanged")
+    expect(node.deadline, deadline,
+           "A stale leader is not a live leader: refusing it must not restart the election timer")
 
 
 def test_one_vote_per_term(tmp):
@@ -72,7 +75,7 @@ def test_one_vote_per_term(tmp):
            "The same candidate asking again (a retried RPC) still gets the vote")
 
 
-def test_vote_refused_to_outdated_log(tmp):
+def test_vote_compares_last_term_then_length(tmp):
     node = make_node(tmp, term=2, log=[(1, "set a 1"), (2, "set b 2")])
     older_term = raft_pb2.VoteRequest(term=3, candidate_id="n2", last_log_index=9, last_log_term=1)
     expect(node.request_vote(older_term), (3, False),
@@ -81,6 +84,10 @@ def test_vote_refused_to_outdated_log(tmp):
     shorter = raft_pb2.VoteRequest(term=4, candidate_id="n3", last_log_index=1, last_log_term=2)
     expect(node.request_vote(shorter), (4, False),
            "Refuse a candidate with the same last term but a shorter log")
+    newer_term = raft_pb2.VoteRequest(term=5, candidate_id="n2", last_log_index=1, last_log_term=3)
+    expect(node.request_vote(newer_term), (5, True),
+           "Grant a candidate whose last entry has a newer term, even if its log is shorter: "
+           "compare last terms first and lengths only when those terms are equal")
 
 
 def test_append_from_new_leader_makes_follower(tmp):
@@ -103,6 +110,12 @@ def test_append_refused_when_prev_entry_differs(tmp):
                                         entries=entries((2, "set c 3")), leader_commit=0)
     expect(node.append_entries(wrong_term), (2, False),
            "Refuse when your entry at prev_log_index has a different term")
+    newer = raft_pb2.AppendRequest(term=4, leader_id="n3", prev_log_index=2, prev_log_term=1,
+                                   entries=entries((4, "set c 3")), leader_commit=0)
+    expect(node.append_entries(newer), (4, False),
+           "Adopt a newer leader's term before the prev_log_index check, so even a refusal "
+           "replies with that term")
+    expect(load(tmp).current_term, 4, "The adopted term is persisted")
     expect(log_of(node), [(1, "set a 1")], "A refused AppendEntries leaves the log unchanged")
 
 
@@ -142,6 +155,12 @@ def test_success_reply_advances_match_and_commit(tmp):
     expect(node.commit_index, 2,
            "Leader + n2 store index 2 (2 of 3 nodes), and it is from the current term, so it commits")
 
+    delayed = raft_pb2.AppendRequest(term=2, leader_id="n1", prev_log_index=0, prev_log_term=0,
+                                     entries=entries((2, "set a 1")), leader_commit=0)
+    node.on_append_reply("n2", delayed, raft_pb2.AppendReply(term=2, success=True))
+    expect((node.match_index["n2"], node.next_index["n2"]), (2, 3),
+           "A late success reply for a shorter request never moves match_index or next_index back")
+
 
 def test_failed_reply_moves_next_index_back(tmp):
     node = make_leader(tmp, term=2, log=[(1, "set a 1"), (2, "set b 2")])
@@ -156,33 +175,39 @@ def test_failed_reply_moves_next_index_back(tmp):
     expect(node.commit_index, 0, "A refusal never commits anything")
 
 
-def test_old_term_entry_commits_only_with_current_term_entry(tmp):
-    node = make_leader(tmp, term=3, log=[(2, "set a 1")])
+def test_commit_is_highest_current_term_index_on_majority(tmp):
+    node = make_leader(tmp, term=3, log=[(2, "set a 1")], peers=("n2", "n3", "n4", "n5"))
     old = raft_pb2.AppendRequest(term=3, leader_id="n1", prev_log_index=0, prev_log_term=0,
                                  entries=entries((2, "set a 1")), leader_commit=0)
     node.on_append_reply("n2", old, raft_pb2.AppendReply(term=3, success=True))
+    node.on_append_reply("n3", old, raft_pb2.AppendReply(term=3, success=True))
     expect(node.commit_index, 0,
            "An entry from an earlier term is not committed by counting replicas (Raft paper, Figure 8)")
 
-    node.log.append({"term": 3, "command": "set b 2"})
-    new = raft_pb2.AppendRequest(term=3, leader_id="n1", prev_log_index=1, prev_log_term=2,
+    node.log += [{"term": 3, "command": "set b 2"}, {"term": 3, "command": "set c 3"}]
+    one = raft_pb2.AppendRequest(term=3, leader_id="n1", prev_log_index=1, prev_log_term=2,
                                  entries=entries((3, "set b 2")), leader_commit=0)
-    node.on_append_reply("n2", new, raft_pb2.AppendReply(term=3, success=True))
+    node.on_append_reply("n2", one, raft_pb2.AppendReply(term=3, success=True))
+    full = raft_pb2.AppendRequest(term=3, leader_id="n1", prev_log_index=0, prev_log_term=0,
+                                  entries=entries((2, "set a 1"), (3, "set b 2"), (3, "set c 3")),
+                                  leader_commit=0)
+    node.on_append_reply("n4", full, raft_pb2.AppendReply(term=3, success=True))
     expect(node.commit_index, 2,
-           "Once a current-term entry is on a majority, it commits and carries the older one with it")
+           "Commit the highest current-term index on a majority: leader, n2 and n4 hold index 2 "
+           "(3 of 5) though only n4 holds index 3, and committing 2 carries the older entry with it")
 
 
 TESTS = [
     test_stale_term_is_refused,
     test_one_vote_per_term,
-    test_vote_refused_to_outdated_log,
+    test_vote_compares_last_term_then_length,
     test_append_from_new_leader_makes_follower,
     test_append_refused_when_prev_entry_differs,
     test_append_replaces_conflicting_tail,
     test_append_resend_keeps_tail_and_caps_commit,
     test_success_reply_advances_match_and_commit,
     test_failed_reply_moves_next_index_back,
-    test_old_term_entry_commits_only_with_current_term_entry,
+    test_commit_is_highest_current_term_index_on_majority,
 ]
 
 
