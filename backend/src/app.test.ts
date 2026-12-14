@@ -8,6 +8,7 @@ import { createApplication, type LlmServices } from "./app.js";
 import { RoomsDb } from "./db/roomsDb.js";
 import { createAuth, type AuthEmail } from "./auth.js";
 import { chapters } from "./chapters.js";
+import { MAX_ANSWER_LENGTH } from "@study-platform/shared";
 import { getRoomSummary } from "./db/roomContext.js";
 
 const origin = "http://localhost:5173";
@@ -394,7 +395,16 @@ describe("room owner credentials and progress", () => {
     expect(status).toHaveBeenLastCalledWith(id, chapters[0].id, "theory-1", false);
     expect(services.grade).toHaveBeenCalledTimes(2);
   });
-  it.each([[401, "invalid_api_key", "OWNER_KEY_INVALID"], [429, "insufficient_quota", "LLM_QUOTA_EXCEEDED"], [404, "model_not_found", "LLM_MODEL_UNAVAILABLE"], [500, "server_error", "LLM_UNAVAILABLE"]])("maps provider failure %s without exposing credentials", async (status, code, expectedCode) => {
+  it("accepts an answer at the length limit and rejects a longer one", async () => {
+    const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, ownerKey);
+    const tooLong = await api(checkPath(id, "theory-1"), "POST", { answer: "ж".repeat(MAX_ANSWER_LENGTH + 1), baseRevision: 0 });
+    expect(tooLong.status).toBe(400);
+    expect((await tooLong.json()).error).toBe(`Answer must not exceed ${MAX_ANSWER_LENGTH} characters.`);
+    const atLimit = await api(checkPath(id, "theory-1"), "POST", { answer: "\u0001".repeat(MAX_ANSWER_LENGTH), baseRevision: 0 });
+    expect(atLimit.status).toBe(200);
+    expect(services.grade).toHaveBeenCalledTimes(1);
+  });
+  it.each([[401, "invalid_api_key", "OWNER_KEY_INVALID"], [429, "insufficient_quota", "LLM_QUOTA_EXCEEDED"], [404, "model_not_found", "LLM_MODEL_UNAVAILABLE"], [500, "server_error", "LLM_UNAVAILABLE"], [400, "context_length_exceeded", "LLM_INPUT_TOO_LONG"], [413, "request_too_large", "LLM_INPUT_TOO_LONG"]])("maps provider failure %s without exposing credentials", async (status, code, expectedCode) => {
     const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, ownerKey);
     vi.mocked(services.grade).mockRejectedValueOnce(new APIError(Number(status), { code: String(code), message: ownerKey }, ownerKey, new Headers()));
     const response = await api(checkPath(id, "theory-1"), "POST", { answer: "Answer", baseRevision: 0 });

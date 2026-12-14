@@ -53,7 +53,8 @@ export function createApplication({ roomsDb, config, sendEmail, llm = defaultLlm
   app.use(cors({ origin: config.trustedOrigins, credentials: true }));
   app.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
   app.all("/api/auth/{*splat}", toNodeHandler(auth));
-  app.use(express.json({ limit: "32kb" }));
+  // Fits MAX_ANSWER_LENGTH even if every char is JSON-escaped to 6 bytes.
+  app.use(express.json({ limit: "128kb" }));
   app.use((req, _res, next) => {
     if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && (!req.headers.origin || !config.trustedOrigins.includes(req.headers.origin))) {
       next(new HttpError(403, "ORIGIN_NOT_ALLOWED", "Request origin is not allowed."));

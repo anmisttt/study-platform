@@ -16,6 +16,9 @@ export function respondWithError(res: Response, error: unknown, fallbackMessage 
     res.status(error.statusCode).json({ error: error.message, code: error.statusCode === 404 ? "NOT_FOUND" : "INVALID_REQUEST" });
   } else if (error instanceof APIConnectionTimeoutError || error instanceof APIConnectionError) {
     res.status(503).json({ code: "LLM_UNAVAILABLE", error: "OpenAI could not be reached. Please try again." });
+  } else if (error instanceof APIError && (error.status === 413 || error.code === "context_length_exceeded" || error.code === "string_above_max_length" || /request too large|maximum context length/i.test(error.message))) {
+    console.error("AI provider rejected the input as too long", { status: error.status, code: error.code });
+    res.status(422).json({ code: "LLM_INPUT_TOO_LONG", error: "Your answer is too long for the AI to process. Please shorten it and try again." });
   } else if (error instanceof APIError) {
     const quota = error.code === "insufficient_quota";
     const invalid = error.status === 401;
