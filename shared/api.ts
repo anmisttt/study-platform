@@ -1,5 +1,5 @@
 
-export const MAX_ANSWER_LENGTH = 10000;
+export const MAX_ANSWER_LENGTH = 20000;
 
 export type CheckResult = {
   rating: number;
