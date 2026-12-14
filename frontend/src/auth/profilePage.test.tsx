@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ProfileRoomSummary } from "@study-platform/shared";
 import { useAuth } from "./context";
 import ProfilePage from "./profilePage";
+import { noLlmKeys } from "../test/fixtures";
 
 vi.mock("./context", () => ({ useAuth: vi.fn() }));
 let auth: ReturnType<typeof useAuth>;
@@ -28,7 +29,7 @@ beforeEach(() => {
   // jsdom does not implement the native dialog methods.
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
-  auth = { profile: { id: "a", email: "a@example.com", llmKey: { configured: false, lastFour: null, updatedAt: null } }, loading: false, error: "", updateKeyStatus: vi.fn(), signOut: vi.fn(async () => {}) };
+  auth = { profile: { id: "a", email: "a@example.com", llmKeys: noLlmKeys }, loading: false, error: "", updateKeyStatus: vi.fn(), signOut: vi.fn(async () => {}) };
   vi.mocked(useAuth).mockImplementation(() => auth);
   vi.stubGlobal("fetch", vi.fn(async () => response([room("owned", true), room("joined", false)])));
 });
@@ -194,4 +195,93 @@ it("shows the active chapter first and switches the card's chapter and Continue 
   expect(chips.map(chip => chip.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
   expect(card.getByText("Continue picks up at Chapter 3 Theory 1")).toBeInTheDocument();
   expect(card.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/chapters/3/questions/theory-1?roomId=multi");
+});
+
+function keyPanel(name: string) { return within(screen.getByRole("region", { name })); }
+
+it("saves a tutor key with its provider and shows the saved status", async () => {
+  const keys = { ...noLlmKeys, tutor: { configured: true, provider: "anthropic" as const, lastFour: "9876", updatedAt: null } };
+  vi.mocked(fetch).mockImplementation(async (input, init) =>
+    String(input).endsWith("/me/llm-keys/tutor") && init?.method === "PUT" ? response(keys) : response([]));
+  const { rerender } = showProfile();
+  const tutor = keyPanel("Tutor");
+  expect(tutor.getByText("Not set")).toBeInTheDocument();
+  expect(tutor.queryByLabelText("API key")).not.toBeInTheDocument();
+  fireEvent.click(tutor.getByRole("button", { name: "Add key" }));
+  expect(tutor.getByLabelText("Provider")).toHaveValue("openai");
+  expect(tutor.getByLabelText("API key")).toHaveFocus();
+  expect(tutor.getByRole("checkbox", { name: "Also use for voice input" })).toBeInTheDocument();
+  fireEvent.change(tutor.getByLabelText("Provider"), { target: { value: "anthropic" } });
+  expect(tutor.queryByRole("checkbox")).not.toBeInTheDocument();
+  fireEvent.change(tutor.getByLabelText("API key"), { target: { value: "sk-ant-9876" } });
+  fireEvent.click(tutor.getByRole("button", { name: "Save key" }));
+  await waitFor(() => expect(auth.updateKeyStatus).toHaveBeenCalledWith(keys));
+  const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT");
+  expect(JSON.parse(String(put?.[1]?.body))).toEqual({ provider: "anthropic", apiKey: "sk-ant-9876" });
+  expect(await screen.findByText(/^Tutor key saved\./)).toHaveAttribute("role", "status");
+  expect(tutor.queryByLabelText("API key")).not.toBeInTheDocument();
+  auth = { ...auth, profile: { ...auth.profile!, llmKeys: keys } };
+  rerender(<MemoryRouter><ProfilePage /></MemoryRouter>);
+  expect(keyPanel("Tutor").getByText(/key ending in/).closest(".key-status")).toHaveTextContent(/Anthropic key ending in [•\s]*9876/);
+  expect(keyPanel("Transcriber").getByText("Not set")).toBeInTheDocument();
+});
+
+it("copies an OpenAI tutor key to the transcriber when asked", async () => {
+  vi.mocked(fetch).mockImplementation(async (_input, init) => response(init?.method === "PUT" ? noLlmKeys : []));
+  showProfile();
+  const tutor = keyPanel("Tutor");
+  fireEvent.click(tutor.getByRole("button", { name: "Add key" }));
+  fireEvent.click(tutor.getByRole("checkbox", { name: "Also use for voice input" }));
+  fireEvent.change(tutor.getByLabelText("API key"), { target: { value: "sk-openai-1234" } });
+  fireEvent.click(tutor.getByRole("button", { name: "Save key" }));
+  expect(await screen.findByText(/^Tutor and transcriber keys saved\./)).toHaveAttribute("role", "status");
+  const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT");
+  expect(String(put?.[0])).toMatch(/\/me\/llm-keys\/tutor$/);
+  expect(JSON.parse(String(put?.[1]?.body))).toEqual({ provider: "openai", apiKey: "sk-openai-1234", useForTranscriber: true });
+});
+
+it("cancels editing without saving and clears the pasted key", () => {
+  showProfile();
+  const tutor = keyPanel("Tutor");
+  fireEvent.click(tutor.getByRole("button", { name: "Add key" }));
+  fireEvent.change(tutor.getByLabelText("API key"), { target: { value: "sk-draft" } });
+  fireEvent.click(tutor.getByRole("button", { name: "Cancel" }));
+  expect(tutor.queryByLabelText("API key")).not.toBeInTheDocument();
+  fireEvent.click(tutor.getByRole("button", { name: "Add key" }));
+  expect(tutor.getByLabelText("API key")).toHaveValue("");
+  expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
+});
+
+it("keeps both key editors open and closes only the saved one", async () => {
+  vi.mocked(fetch).mockImplementation(async (_input, init) => response(init?.method === "PUT" ? { ...noLlmKeys, transcriber: { configured: true, provider: "openai", lastFour: "4321", updatedAt: null } } : []));
+  showProfile();
+  const tutor = keyPanel("Tutor");
+  const transcriber = keyPanel("Transcriber");
+  fireEvent.click(tutor.getByRole("button", { name: "Add key" }));
+  fireEvent.change(tutor.getByLabelText("API key"), { target: { value: "sk-tutor-draft" } });
+  fireEvent.click(transcriber.getByRole("button", { name: "Add key" }));
+  expect(tutor.getByLabelText("API key")).toHaveValue("sk-tutor-draft");
+  fireEvent.change(transcriber.getByLabelText("API key"), { target: { value: "sk-transcriber-4321" } });
+  fireEvent.click(transcriber.getByRole("button", { name: "Save key" }));
+  await waitFor(() => expect(transcriber.queryByLabelText("API key")).not.toBeInTheDocument());
+  expect(tutor.getByLabelText("API key")).toHaveValue("sk-tutor-draft");
+});
+
+it("asks only for the key on the OpenAI-only transcriber and removes a saved one", async () => {
+  auth.profile!.llmKeys = { ...noLlmKeys, transcriber: { configured: true, provider: "openai", lastFour: "4321", updatedAt: null } };
+  vi.mocked(fetch).mockImplementation(async (_input, init) => response(init?.method === "DELETE" ? noLlmKeys : []));
+  showProfile();
+  const transcriber = keyPanel("Transcriber");
+  expect(transcriber.getByText(/key ending in/).closest(".key-status")).toHaveTextContent(/OpenAI key ending in [•\s]*4321/);
+  expect(keyPanel("Tutor").queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+  fireEvent.click(transcriber.getByRole("button", { name: "Replace" }));
+  expect(transcriber.queryByLabelText("Provider")).not.toBeInTheDocument();
+  expect(transcriber.getByPlaceholderText("Paste API key")).toBeInTheDocument();
+  expect(transcriber.queryByRole("checkbox")).not.toBeInTheDocument();
+  fireEvent.click(transcriber.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(transcriber.getByRole("button", { name: "Remove" }));
+  expect(await screen.findByText("Transcriber key removed. Your rooms can no longer use voice input.")).toHaveAttribute("role", "status");
+  const del = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "DELETE");
+  expect(String(del?.[0])).toMatch(/\/me\/llm-keys\/transcriber$/);
+  expect(auth.updateKeyStatus).toHaveBeenCalledWith(noLlmKeys);
 });

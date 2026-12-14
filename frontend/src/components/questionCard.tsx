@@ -25,7 +25,8 @@ function getCheckButtonTooltip(
 }
 
 type QuestionCardProps = {
-  llmEnabled?: boolean;
+  isTutorEnabled?: boolean;
+  isTranscriberEnabled?: boolean;
   currentItem: QuestionItem;
   response: ResponseEntry | null;
   isEditingLocally: boolean;
@@ -51,7 +52,8 @@ export type CreateRoomAction = {
 };
 
 function QuestionCard({
-  llmEnabled = true,
+  isTutorEnabled = true,
+  isTranscriberEnabled = true,
   currentItem,
   response,
   isEditingLocally,
@@ -87,8 +89,8 @@ function QuestionCard({
   }
 
   const isOverAnswerLimit = answerInput.length > MAX_ANSWER_LENGTH;
-  const isCheckDisabled = !llmEnabled || isChecking || !answerInput.trim() || isOverAnswerLimit;
-  const checkButtonTooltip = !llmEnabled ? "The room owner needs to add an AI provider key." : getCheckButtonTooltip(isChecking, answerInput, isOverAnswerLimit);
+  const isCheckDisabled = !isTutorEnabled || isChecking || !answerInput.trim() || isOverAnswerLimit;
+  const checkButtonTooltip = !isTutorEnabled ? "The room owner needs to add a tutor key." : getCheckButtonTooltip(isChecking, answerInput, isOverAnswerLimit);
   const showAnswer = !isChecking && (isAnswerVisible || (!isEditingLocally && response?.result));
   const showEditor = !isChecking && (isEditingLocally || !response?.result);
   const charRatio = Math.min(1, answerInput.length / MAX_ANSWER_LENGTH);
@@ -199,16 +201,18 @@ function QuestionCard({
                 type="button"
                 className={`voice-button ${isListening ? "recording" : ""}`}
                 onClick={onVoiceInput}
-                disabled={readOnly || ((!llmEnabled || isTranscribing) && !isListening)}
+                disabled={readOnly || ((!isTranscriberEnabled || isTranscribing) && !isListening)}
                 aria-label={isListening ? "Stop microphone" : "Use microphone"}
                 title={
                   readOnly
                     ? "Create a room to use voice input"
                     : isListening
                       ? "Stop microphone"
-                      : isTranscribing
-                        ? "Transcribing..."
-                        : "Use microphone"
+                      : !isTranscriberEnabled
+                        ? "The room owner needs to add a transcriber key."
+                        : isTranscribing
+                          ? "Transcribing..."
+                          : "Use microphone"
                 }
               >
                 <svg viewBox="0 0 24 24" className="mic-icon" aria-hidden="true">

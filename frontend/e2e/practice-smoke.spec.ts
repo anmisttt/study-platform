@@ -61,7 +61,7 @@ async function mockBackend(page: Page, { signedIn = true }: { signedIn?: boolean
               new MessageEvent("message", {
                 data: JSON.stringify({
                   type: "room_summary",
-                  summary: { roomId: this.roomId, hasOwnerLlmKey: true, chapters: [] },
+                  summary: { roomId: this.roomId, hasTutorKey: true, hasTranscriberKey: true, chapters: [] },
                 }),
               }),
             );
@@ -123,7 +123,10 @@ async function mockBackend(page: Page, { signedIn = true }: { signedIn?: boolean
       await fulfillJson(
         route,
         signedIn
-          ? { id: "owner", email: "owner@example.com", llmKey: { configured: true, lastFour: "1234", updatedAt: null } }
+          ? { id: "owner", email: "owner@example.com", llmKeys: {
+              tutor: { configured: true, provider: "openai", lastFour: "1234", updatedAt: null },
+              transcriber: { configured: true, provider: "openai", lastFour: "1234", updatedAt: null },
+            } }
           : null,
       );
       return;

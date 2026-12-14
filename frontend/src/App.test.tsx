@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { chapter, chapterMeta, roomAnswers } from "./test/fixtures";
+import { chapter, chapterMeta, noLlmKeys, roomAnswers } from "./test/fixtures";
 import { chapterOverviewPath, chapterQuestionPath, chaptersPath } from "./routes/paths";
 
 let webSocketCount = 0;
@@ -32,7 +32,7 @@ describe("App routing", () => {
       vi.fn((input: RequestInfo | URL) => {
         const url = String(input);
         if (url.endsWith("/participants/me")) return Promise.resolve(jsonResponse({ participationCreated: false }));
-        if (url.endsWith("/me")) return Promise.resolve(jsonResponse({ id: "owner", email: "test@example.com", llmKey: { configured: false, lastFour: null, updatedAt: null } }));
+        if (url.endsWith("/me")) return Promise.resolve(jsonResponse({ id: "owner", email: "test@example.com", llmKeys: noLlmKeys }));
         if (url.endsWith(`/chapters/${chapterMeta.id}`)) return Promise.resolve(jsonResponse(chapter));
         if (url.endsWith("/chapters") || url.includes("/chapters")) {
           return Promise.resolve(jsonResponse([chapterMeta]));
@@ -77,7 +77,7 @@ describe("App routing", () => {
               new MessageEvent("message", {
                 data: JSON.stringify({
                   type: "room_summary",
-                  summary: { roomId: this.roomId, hasOwnerLlmKey: true, chapters: [] },
+                  summary: { roomId: this.roomId, hasTutorKey: true, hasTranscriberKey: true, chapters: [] },
                 }),
               }),
             );
@@ -262,7 +262,7 @@ describe("App routing", () => {
 
     expect(await screen.findByText("What is a B-tree?")).toBeVisible();
     expect(screen.getByPlaceholderText("Type your answer in any language...")).toBeEnabled();
-    expect(screen.queryByText(/AI features need an AI provider key/)).toBeNull();
+    expect(screen.queryByText(/room owner needs to add/)).toBeNull();
     expect(webSocketCount).toBe(1);
   });
 
@@ -318,7 +318,7 @@ describe("App routing", () => {
     fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/participants/me")) return Promise.resolve(jsonResponse({ participationCreated: false }));
-        if (url.endsWith("/me")) return Promise.resolve(jsonResponse({ id: "owner", email: "test@example.com", llmKey: { configured: false, lastFour: null, updatedAt: null } }));
+        if (url.endsWith("/me")) return Promise.resolve(jsonResponse({ id: "owner", email: "test@example.com", llmKeys: noLlmKeys }));
       if (url.endsWith(`/chapters/${chapterMeta.id}`)) return Promise.resolve(jsonResponse(chapter));
       if (url.includes("/chapters") && !url.includes("/rooms")) {
         return Promise.resolve(jsonResponse([chapterMeta]));

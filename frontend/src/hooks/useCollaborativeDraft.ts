@@ -102,7 +102,8 @@ export function parseServerMessage(raw: string): DraftServerMessage | null {
       if (
         !isRecord(summary) ||
         typeof summary.roomId !== "string" ||
-        typeof summary.hasOwnerLlmKey !== "boolean" ||
+        typeof summary.hasTutorKey !== "boolean" ||
+        typeof summary.hasTranscriberKey !== "boolean" ||
         !Array.isArray(summary.chapters)
       ) {
         return null;

@@ -132,7 +132,8 @@ type HarnessProps = {
   questionRef?: string;
   initialSession?: ChapterSession;
   initialError?: string;
-  hasOwnerLlmKey?: boolean;
+  hasTutorKey?: boolean;
+  hasTranscriberKey?: boolean;
   onQuestionNavigate?: (questionRef: string, roomId?: string) => void;
   onRoomAccessError?: (message: string) => void;
   onResetProgress?: () => void;
@@ -146,7 +147,7 @@ function ContestHarness({
   onQuestionNavigate = vi.fn(),
   onRoomAccessError = vi.fn(),
   onResetProgress = vi.fn(),
-}: Omit<HarnessProps, "hasOwnerLlmKey">) {
+}: Omit<HarnessProps, "hasTutorKey" | "hasTranscriberKey">) {
   const [session, setSession] = useState(initialSession);
 
   return (
@@ -171,7 +172,7 @@ function renderContest(props: HarnessProps = {}) {
   const onQuestionNavigate = props.onQuestionNavigate ?? vi.fn();
   const onRoomAccessError = props.onRoomAccessError ?? vi.fn();
   const onResetProgress = props.onResetProgress ?? vi.fn();
-  const { hasOwnerLlmKey = true, ...harnessProps } = props;
+  const { hasTutorKey = true, hasTranscriberKey = true, ...harnessProps } = props;
   const view = render(
     <ContestHarness
       {...harnessProps}
@@ -182,7 +183,7 @@ function renderContest(props: HarnessProps = {}) {
   );
   if (props.roomId) {
     act(() => {
-      draftApi.emitRoomSummary({ roomId: props.roomId!, hasOwnerLlmKey, chapters: [] });
+      draftApi.emitRoomSummary({ roomId: props.roomId!, hasTutorKey, hasTranscriberKey, chapters: [] });
     });
   }
   return { ...view, onQuestionNavigate, onRoomAccessError, onResetProgress };
@@ -584,21 +585,41 @@ describe("Contest", () => {
   });
 
   it("takes owner-key availability from the room summary", () => {
-    renderContest({ roomId: "ABC123", questionRef: "theory-1", initialSession: sessionWithRoom(), hasOwnerLlmKey: false });
-    expect(screen.getByText(/AI features need an AI provider key/)).toBeTruthy();
+    renderContest({ roomId: "ABC123", questionRef: "theory-1", initialSession: sessionWithRoom(), hasTutorKey: false, hasTranscriberKey: false });
+    expect(screen.getByText(/needs to add a tutor key and a transcriber key/)).toBeTruthy();
 
     act(() => {
-      draftApi.emitRoomSummary({ roomId: "ABC123", hasOwnerLlmKey: true, chapters: [] });
+      draftApi.emitRoomSummary({ roomId: "ABC123", hasTutorKey: true, hasTranscriberKey: true, chapters: [] });
     });
 
-    expect(screen.queryByText(/AI features need an AI provider key/)).toBeNull();
+    expect(screen.queryByText(/room owner needs to add/)).toBeNull();
+  });
+
+  it("gates Check on the tutor key and voice input on the transcriber key", () => {
+    draftApi.answerInput = "An answer";
+    renderContest({ roomId: "ABC123", questionRef: "theory-1", initialSession: sessionWithRoom(), hasTutorKey: false });
+
+    expect(screen.getByText(/needs to add a tutor key to check answers/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check" })).toBeDisabled();
+    expect(screen.getByTitle("The room owner needs to add a tutor key.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use microphone" })).toBeEnabled();
+
+    act(() => {
+      draftApi.emitRoomSummary({ roomId: "ABC123", hasTutorKey: true, hasTranscriberKey: false, chapters: [] });
+    });
+
+    expect(screen.getByText(/needs to add a transcriber key for voice input/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check" })).toBeEnabled();
+    const mic = screen.getByRole("button", { name: "Use microphone" });
+    expect(mic).toBeDisabled();
+    expect(mic).toHaveAttribute("title", "The room owner needs to add a transcriber key.");
   });
 
   it("hides the owner-key notice and keeps Check disabled until the room summary arrives", () => {
     draftApi.answerInput = "An answer";
     render(<ContestHarness roomId="ABC123" questionRef="theory-1" initialSession={sessionWithRoom()} />);
 
-    expect(screen.queryByText(/AI features need an AI provider key/)).toBeNull();
+    expect(screen.queryByText(/room owner needs to add/)).toBeNull();
     expect(screen.getByRole("button", { name: "Check" })).toBeDisabled();
   });
 
@@ -640,7 +661,7 @@ describe("Contest", () => {
       renderContest({ questionRef: "theory-1", initialSession: sessionWithRoom() });
 
       expect(screen.getByRole("button", { name: "Create a room" })).toBeTruthy();
-      expect(screen.queryByText(/AI features need an AI provider key/)).toBeNull();
+      expect(screen.queryByText(/room owner needs to add/)).toBeNull();
     });
 
     it("shows the owner-key notice in a room without an owner key", () => {
@@ -648,10 +669,10 @@ describe("Contest", () => {
         roomId: "ABC123",
         questionRef: "theory-1",
         initialSession: sessionWithRoom(),
-        hasOwnerLlmKey: false,
+        hasTutorKey: false,
       });
 
-      expect(screen.getByText(/AI features need an AI provider key/)).toBeTruthy();
+      expect(screen.getByText(/needs to add a tutor key/)).toBeTruthy();
     });
 
     it("creates a room from the hint and stays on the same question", async () => {

@@ -169,7 +169,8 @@ function Contest({
   const [startError, setStartError] = useState<string>(initialError);
   const [timerEpoch, setTimerEpoch] = useState(0);
   // Room-level, null until room_summary arrives; it isn't resent on chapter switches.
-  const [hasOwnerLlmKey, setHasOwnerLlmKey] = useState<boolean | null>(null);
+  const [hasTutorKey, setHasTutorKey] = useState<boolean | null>(null);
+  const [hasTranscriberKey, setHasTranscriberKey] = useState<boolean | null>(null);
   const isReadOnly = !roomId;
   const createRoomLabel = profile ? "Create a room" : "Sign in to create a room";
   const roomInput = roomInputState.roomId === roomId ? roomInputState.value : (roomId ?? "");
@@ -193,7 +194,8 @@ function Contest({
       onSessionChange((session) => mergeRoomAnswersIntoSession(session, answers));
     },
     onRoomSummary: (summary) => {
-      setHasOwnerLlmKey(summary.hasOwnerLlmKey);
+      setHasTutorKey(summary.hasTutorKey);
+      setHasTranscriberKey(summary.hasTranscriberKey);
     },
     onRoomError: onRoomAccessError,
   });
@@ -355,7 +357,7 @@ function Contest({
   }
 
   async function handleCheck(): Promise<void> {
-    if (!roomId || !chapterMeta || !currentItem || !answerInput.trim() || !hasOwnerLlmKey || isCheckInProgress) {
+    if (!roomId || !chapterMeta || !currentItem || !answerInput.trim() || !hasTutorKey || isCheckInProgress) {
       return;
     }
 
@@ -595,16 +597,21 @@ function Contest({
           </div>
         </div>
 
-        {!isReadOnly && hasOwnerLlmKey === false && (
+        {!isReadOnly && (hasTutorKey === false || hasTranscriberKey === false) && (
           <p className="room-key-notice">
-            AI features need an AI provider key from this room’s owner.{" "}
+            {hasTutorKey === false && hasTranscriberKey === false
+              ? "The room owner needs to add a tutor key and a transcriber key."
+              : hasTutorKey === false
+                ? "The room owner needs to add a tutor key to check answers."
+                : "The room owner needs to add a transcriber key for voice input."}{" "}
             <a href={`/profile?returnTo=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`}>
-              Manage your key in Profile
+              Manage your keys in Profile
             </a>
           </p>
         )}
         <QuestionCard
-          llmEnabled={hasOwnerLlmKey === true}
+          isTutorEnabled={hasTutorKey === true}
+          isTranscriberEnabled={hasTranscriberKey === true}
           currentItem={currentItem}
           response={currentResponse}
           isEditingLocally={isEditingLocally}
@@ -615,7 +622,7 @@ function Contest({
           answer={questionAnswer}
           answerTextareaRef={roomId ? collaborativeDraft.textareaRef : undefined}
           onAnswerInputChange={collaborativeDraft.onAnswerInputChange}
-          onVoiceInput={() => { if (hasOwnerLlmKey) toggleVoiceRecording(); }}
+          onVoiceInput={() => { if (hasTranscriberKey || isListening) toggleVoiceRecording(); }}
           onCheck={handleCheck}
           onTryAgain={handleTryAgain}
           createRoom={isReadOnly ? {

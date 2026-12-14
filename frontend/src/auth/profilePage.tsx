@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { parseQuestionRef, type LlmKeyStatus, type ProfileRoomSummary, type UserProfile } from "@study-platform/shared";
+import {
+  LLM_PROVIDER_NAMES, LLM_PURPOSES, PURPOSE_PROVIDERS, llmKeyApiPath, parseQuestionRef,
+  type LlmKeyRequest, type LlmKeys, type LlmProvider, type LlmPurpose, type ProfileRoomSummary, type UserProfile,
+} from "@study-platform/shared";
 import { useAuth } from "./context";
 import { ApiRequestError, request, safeReturnTo, signInPath } from "./client";
 import { chapterQuestionPath, chaptersPath } from "../routes/paths";
@@ -8,6 +11,10 @@ import { clearRoomDraftUpdates } from "../utils/draftStorage";
 
 type RoomFilter = "All" | "Author" | "Participant";
 const ROOM_FILTERS: RoomFilter[] = ["All", "Author", "Participant"];
+const KEY_COPY: Record<LlmPurpose, { name: string; hint: string; feature: string }> = {
+  tutor: { name: "Tutor", hint: "Checks answers", feature: "check answers" },
+  transcriber: { name: "Transcriber", hint: "Voice input · OpenAI only", feature: "use voice input" },
+};
 
 export default function ProfilePage() {
   const { profile, loading, error } = useAuth();
@@ -22,7 +29,12 @@ function ProfileContent({ profile }: { profile: UserProfile }) {
   const { updateKeyStatus, signOut } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [apiKey, setApiKey] = useState("");
+  const [keyDrafts, setKeyDrafts] = useState<Record<LlmPurpose, { provider: LlmProvider; apiKey: string }>>(() => ({
+    tutor: { provider: profile.llmKeys.tutor.provider ?? "openai", apiKey: "" },
+    transcriber: { provider: profile.llmKeys.transcriber.provider ?? "openai", apiKey: "" },
+  }));
+  const [isForTranscriber, setIsForTranscriber] = useState(false);
+  const [editing, setEditing] = useState<Record<LlmPurpose, boolean>>({ tutor: false, transcriber: false });
   const [rooms, setRooms] = useState<ProfileRoomSummary[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsLoaded, setRoomsLoaded] = useState(false);
@@ -89,17 +101,22 @@ function ProfileContent({ profile }: { profile: UserProfile }) {
     finally { setPending(false); }
   }
 
-  async function changeKey(method: "PUT" | "DELETE") {
+  async function changeKey(purpose: LlmPurpose, method: "PUT" | "DELETE") {
+    const { provider, apiKey } = keyDrafts[purpose];
+    const isShared = purpose === "tutor" && provider === "openai" && isForTranscriber;
+    const { name, feature } = KEY_COPY[purpose];
     await action(async () => {
       try {
-        const status = await request<LlmKeyStatus>("/me/llm-key", {
-          method, body: method === "PUT" ? JSON.stringify({ apiKey }) : undefined,
+        const body: LlmKeyRequest = { provider, apiKey, ...(isShared && { useForTranscriber: true }) };
+        const keys = await request<LlmKeys>(llmKeyApiPath(purpose), {
+          method, body: method === "PUT" ? JSON.stringify(body) : undefined,
         });
-        updateKeyStatus(status);
-        setNotice(method === "PUT"
-          ? "Key saved. Your rooms can now use AI features. Availability and credit are checked when you use them."
-          : "Key removed. New AI requests are disabled in your rooms.");
-      } finally { setApiKey(""); }
+        updateKeyStatus(keys);
+        setEditing(open => ({ ...open, [purpose]: false }));
+        if (purpose === "tutor") setIsForTranscriber(false);
+        setNotice(method === "DELETE" ? `${name} key removed. Your rooms can no longer ${feature}.`
+          : `${isShared ? "Tutor and transcriber keys" : `${name} key`} saved. Your rooms can now ${isShared ? "check answers and use voice input" : feature}. Availability and credit are checked when you use them.`);
+      } finally { setKeyDrafts(drafts => ({ ...drafts, [purpose]: { ...drafts[purpose], apiKey: "" } })); }
     });
   }
 
@@ -140,15 +157,48 @@ function ProfileContent({ profile }: { profile: UserProfile }) {
     {error && !confirming && <p className="account-error" role="alert">{error}</p>}
     {notice && <p className="account-notice" role="status">{notice}</p>}
     {params.get("returnTo") && <Link className="return-to-room" to={safeReturnTo(params.get("returnTo"))}>Return to your room</Link>}
-    <div className="profile-settings">
-      <section className="profile-panel"><h2>AI provider API key</h2><p>Anyone with one of your room links can check solutions and use voice input through your AI provider account.</p>
-        <p className="key-status">{profile.llmKey.configured ? `Saved key ending in ${profile.llmKey.lastFour}` : "No key saved"}</p>
-        <form className="account-form" onSubmit={event => { event.preventDefault(); void changeKey("PUT"); }}><label>{profile.llmKey.configured ? "Replace API key" : "API key"}<input name="apiKey" type="password" required autoComplete="off" spellCheck={false} maxLength={1024} value={apiKey} onChange={event => setApiKey(event.target.value)} /></label>
-          <div className="account-actions"><button className="primary-button" disabled={pending || !apiKey.trim()}>Save key</button>
-            {profile.llmKey.configured && <button className="secondary-button" type="button" disabled={pending} onClick={() => void changeKey("DELETE")}>Remove key</button>}</div>
-        </form><p className="account-help">Stored encrypted. Saving does not make an AI provider request. Rooms you participate in use their author's key.</p>
-      </section>
-    </div>
+    <section className="profile-panel profile-keys" aria-labelledby="ai-keys-title">
+      <h2 id="ai-keys-title">AI keys</h2>
+      <p className="account-help">Anyone with one of your room links uses these keys. They're stored encrypted.</p>
+      {LLM_PURPOSES.map(purpose => {
+        const status = profile.llmKeys[purpose];
+        const draft = keyDrafts[purpose];
+        const { name, hint } = KEY_COPY[purpose];
+        const titleId = `${purpose}-key-title`;
+        const closeEditor = () => { setEditing(open => ({ ...open, [purpose]: false })); if (purpose === "tutor") setIsForTranscriber(false); setKeyDrafts(drafts => ({ ...drafts, [purpose]: { ...drafts[purpose], apiKey: "" } })); };
+        return <section className="key-item" key={purpose} aria-labelledby={titleId}>
+          <div className="key-summary">
+            <div className="key-name"><h3 id={titleId}>{name}</h3><p className="account-help">{hint}</p></div>
+            <span className={`key-status${status.configured ? " key-status-set" : ""}`}>{status.configured
+              ? <>{status.provider ? LLM_PROVIDER_NAMES[status.provider] : "Saved"} <span className="key-digits"><span className="visually-hidden">key ending in </span><span aria-hidden="true">•••• </span>{status.lastFour}</span></>
+              : "Not set"}</span>
+            {!editing[purpose] && <div className="key-buttons">
+              <button className="secondary-button" type="button" disabled={pending} onClick={() => setEditing(open => ({ ...open, [purpose]: true }))}>{status.configured ? "Replace" : "Add key"}</button>
+              {status.configured && <button className="text-danger" type="button" disabled={pending} onClick={() => void changeKey(purpose, "DELETE")}>Remove</button>}
+            </div>}
+          </div>
+          {editing[purpose] && <form className="account-form key-editor" onSubmit={event => { event.preventDefault(); void changeKey(purpose, "PUT"); }}>
+            <div className="key-fields">
+              {PURPOSE_PROVIDERS[purpose].length > 1 && <select aria-label="Provider" name={`${purpose}Provider`} value={draft.provider}
+                onChange={event => { const provider = event.target.value as LlmProvider; setKeyDrafts(drafts => ({ ...drafts, [purpose]: { ...drafts[purpose], provider } })); }}>
+                {PURPOSE_PROVIDERS[purpose].map(provider => <option key={provider} value={provider}>{LLM_PROVIDER_NAMES[provider]}</option>)}
+              </select>}
+              <input aria-label="API key" placeholder="Paste API key" autoFocus
+                name={`${purpose}ApiKey`} type="password" required autoComplete="off" spellCheck={false} maxLength={1024} value={draft.apiKey}
+                onChange={event => { const apiKey = event.target.value; setKeyDrafts(drafts => ({ ...drafts, [purpose]: { ...drafts[purpose], apiKey } })); }} />
+            </div>
+            <div className="key-editor-footer">
+              {purpose === "tutor" && draft.provider === "openai" && <label className="account-checkbox">
+                <input type="checkbox" checked={isForTranscriber} onChange={event => setIsForTranscriber(event.target.checked)} />Also use for voice input</label>}
+              <div className="account-actions">
+                <button className="secondary-button" type="button" disabled={pending} onClick={closeEditor}>Cancel</button>
+                <button className="primary-button" disabled={pending || !draft.apiKey.trim()}>Save key</button>
+              </div>
+            </div>
+          </form>}
+        </section>;
+      })}
+    </section>
     <section aria-labelledby="your-rooms-title">
       <h2 id="your-rooms-title">Your rooms</h2>
       <p className="account-help">Rooms you create or open while signed in are saved here.</p>
