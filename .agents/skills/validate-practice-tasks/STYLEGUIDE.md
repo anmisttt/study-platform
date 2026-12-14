@@ -1,6 +1,6 @@
 # Practice task styleguide
 
-Canonical format for every `practice[]` item in `backend/src/data/*_chapter.json`.
+Canonical format for every `practice[]` item in `backend/src/data/*_chapter.json`. This file is the single source of truth for practice item rules: skills and agents link to it instead of restating them.
 Fields: `task` (short title), `question` (student-facing brief), `answer` (the displayed practice reference, populated with the most recently tutor-accepted blind solution; it may be empty before validation).
 
 ## 1. Purpose-led title and reproducible task
@@ -11,6 +11,7 @@ Fields: `task` (short title), `question` (student-facing brief), `answer` (the d
 - The item is a hands-on exercise a student can run locally, not a free-form essay.
 - Steps are concrete and reproducible from `task` + `question` alone (filenames, commands, expected signals).
 - A careful student should not need unspoken tools, ports, env vars, or side knowledge.
+- Required starter files come from the stated container `init`, another named artifact, or a task-relevant scaffold shown inline in `question`.
 
 ## 2. Fenced code blocks
 
@@ -80,9 +81,8 @@ Record the current leader and replica assignment for comparison after the change
 - Keep markers terse: identify the feature or location only. Do not put detailed requirements, algorithms, acceptance criteria, expected outputs, or step-by-step implementation guidance inside code comments.
 - Put the full requirements after the relevant code block in the numbered `Tasks:` list. The numbered tasks are the single source of truth; do not duplicate or split their instructions between code comments and prose.
 - Starter code must not contain completed solution logic or near-complete pseudocode.
-- Non-task infrastructure code, including schema creation and seed inserts that the student is not meant to implement, belongs in container initialization rather than the student-facing scaffold.
+- Non-task infrastructure code, including schema creation and seed inserts that the student is not meant to implement, belongs in container initialization rather than the student-facing scaffold. When schema or data changes are student work, the starter SQL may mark the edit sites only.
 - Allowed prose details include artifact and object names, required columns or interfaces, constraints, required operations or algorithms, filenames, behavioral requirements, and expected outcomes.
-- Keep the brief reproducible by stating exact artifacts, commands, constraints, and success signals in the numbered tasks without revealing the solution.
 
 Allowed pattern:
 
@@ -127,16 +127,12 @@ Tasks that need databases, brokers, or pip-heavy tooling should use a published 
 - Prerequisites line: `Prerequisites: Docker Engine 24+ (or Docker Desktop).`
 - Start with prerequisites and a short description of the lab.
 - Write `Setup:` as plain text, followed by one fenced `bash` block containing only initialization and startup commands, such as the scaffold copy plus `docker compose up`.
-- Image reference: `ghcr.io/anmisttt/lab:ch<N>-p<I>`, where `I` is the one-based practice ordinal (the corresponding question ref is `practice-<I>`).
-- Bulk seed data and schema that are not student work live in the image and are provisioned during container initialization.
-- The image's `init` command supplies starter files. The brief may also show the task-relevant starter scaffold when useful, including terse `-- implement:` or `TODO` markers, but it must keep detailed instructions in the numbered tasks after the code block.
-- When schema or data changes are student work, the starter SQL may mark the edit sites without implementing them. Describe the required objects, constraints, operations, and results in the numbered tasks.
-- Multi-service labs: `init` copies `docker-compose.yml`; student runs `docker compose up -d` on the host.
-- Put optional inspection and reference material in a collapsed cut using `:::cut <title>` and `:::`. Use a descriptive title such as `Observe the current state`.
+- Image reference: `ghcr.io/anmisttt/lab:ch<N>-p<I>`, following the [tag convention](../../../practice-setups/README.md#tag-convention).
+- Bulk seed data and schema that are not student work live in the image and are provisioned during container initialization (Section 7).
+- The image's `init` command supplies starter files. Multi-service labs: `init` copies `docker-compose.yml`; student runs `docker compose up -d` on the host.
+- Put optional inspection and reference material, including detailed schemas, seed data, starter code, and current-state explanations, in one cut (Section 3), for example `:::cut Observe the current state`.
 - When the scaffold creates files, run `ls -l` inside the observation block and list the expected filenames as prose after that block.
-- Keep detailed schemas, seed data, starter code, and current-state explanations inside the cut.
 - Close the cut before `Tasks:` so the numbered work remains visible outside it.
-- Express every required action as a numbered task.
 - Put operational Docker commands beside the numbered task that uses them, not in the initial setup block.
 - Indent fenced blocks and continuation text inside a numbered task by three spaces so the UI renders them at `.formatted-text__numbered-body` width.
 - Make teardown the final numbered task. Keep a short teardown command inline, for example: ``5. Tear down the Docker stack with `docker compose down -v`.``
@@ -219,6 +215,7 @@ Stdlib-only Python tasks (no broker/DB) stay on native Python prerequisites and 
 - For Docker-backed tasks, deliver the test in the matching image/scaffold and run it through the container from a numbered task. For tasks without a Docker setup, include the test or assertion snippet directly in `question` together with its run command.
 - Assert outcomes, not the learner's exact code structure. Keep the test small and concrete, and do not add a test framework, dependency, service, fixture layer, or helper abstraction solely for it.
 - In `question`, use a short verification instruction such as `Run the tests:` followed by the command. Do not list expected values, cases, or assertions again when the supplied test already expresses them. This does not remove implementation requirements the learner needs before running the test.
+- Keep test and scaffold code readable top-down: a learner should see the inputs and the call under test inside the test function itself, even at the cost of some repetition. Prefer inline setup over many small helpers; add a helper only when it removes substantial repeated logic or separates a genuinely distinct step, and keep the helper count small.
 - Add a comment in test code only when the check's purpose or timing would otherwise be unclear. Omit comments that narrate obvious setup, repeat a test name, or translate an assertion into prose.
 - Pure explanation, observation, and design exercises may omit automated tests when they have no meaningful behavior to assert.
 
@@ -240,17 +237,19 @@ Stdlib-only Python tasks (no broker/DB) stay on native Python prerequisites and 
 
 ## Quick checklist
 
-| # | Rule | Where |
-| --- | --- | --- |
-| 1 | Title begins with `[Technology]` (or comma-separated `[Technology, Technology]`) and states the learning goal; exercise is hands-on and reproducible from the brief | `task`, `question` |
-| 2 | Operational commands and task-relevant starter code use tagged fences; starter code contains no completed solution | `question` |
-| 3 | Large current-state inspection code/text is inside a titled cut; prerequisites and numbered tasks stay visible outside it | `question` |
-| 4 | Required work uses numbered tasks `1.`, `2.`, …; no `Part A` / `Part B` or lettered sections | `question` |
-| 5 | No `#` headings / decorative markdown outside fences, except `\|` tables and defined cut markers | `task`, `question` |
-| 6 | Validation stores the exact most recently tutor-accepted blind solution; no separately authored or graded reference | `answer` |
-| 7 | Starter code may use terse implement/TODO markers; detailed instructions appear only in numbered tasks after the code block | `question` |
-| 8 | Prerequisites listed; non-trivial installs in one commented fenced block | `question` |
-| 9 | Docker tasks: GHCR image supplies non-task setup; task scaffolds may have terse markers, with details in numbered tasks | `question` |
-| 10 | Testable behavior has a compact outcome-focused test delivered in the Docker scaffold or inline for a non-Docker task; every learner-implemented function has a direct unit test (10 at most per task) whose failure message states the expected rule; the brief gives only a short run instruction instead of repeating assertions, and test comments explain only non-obvious intent or timing | `question`, setup assets |
-| 11 | Task and setup use a verified real-world tool, native workflow, and matching versioned commands; scale reduction does not replace the tool with a toy | `question`, setup assets |
-| 12 | Learner-facing artifacts use clear domain names with no unrelated, legacy, copied, or unnecessary chapter/task prefixes | `question`, setup assets, `answer` |
+The styleguide gate checks every rule except 6, which the validation parent enforces at promotion, and reports one `checks` entry per id below.
+
+| # | Rule | Where | Check ids |
+| --- | --- | --- | --- |
+| 1 | Title begins with `[Technology]` (or comma-separated `[Technology, Technology]`) and states the learning goal; exercise is hands-on, reproducible from the brief, and its starter files are reachable | `task`, `question` | `purpose_led_title`, `reproducible`, `scaffold_access` |
+| 2 | Operational commands and task-relevant starter code use tagged fences | `question` | `fenced_code` |
+| 3 | Large current-state inspection code/text is inside a titled cut; prerequisites and numbered tasks stay visible outside it | `question` | `current_state_cut` |
+| 4 | Required work uses numbered tasks `1.`, `2.`, …; no `Part A` / `Part B` or lettered sections | `question` | `numbered_steps` |
+| 5 | No `#` headings / decorative markdown outside fences, except `\|` tables and defined cut markers | `task`, `question` | `no_md_decoration` |
+| 6 | Validation stores the exact most recently tutor-accepted blind solution; no separately authored or graded reference | `answer` | — |
+| 7 | Starter code contains no completed solution and may use terse implement/TODO markers; detailed instructions appear only in numbered tasks after the code block | `question` | `no_solution_leakage`, `instruction_separation` |
+| 8 | Prerequisites listed; non-trivial installs in one commented fenced block | `question` | `prereqs_install` |
+| 9 | Docker tasks: GHCR image supplies non-task setup and the brief follows the Section 9 layout | `question` | `docker_backed` |
+| 10 | Testable behavior has a compact outcome-focused test delivered in the Docker scaffold or inline for a non-Docker task; every learner-implemented function has a direct unit test (10 at most per task) whose failure message states the expected rule; the brief gives only a short run instruction instead of repeating assertions; each test keeps its inputs and calls visible instead of spreading them across small helpers; and test comments explain only non-obvious intent or timing | `question`, setup assets | `compact_tests` |
+| 11 | Task and setup use a verified real-world tool, native workflow, and matching versioned commands; scale reduction does not replace the tool with a toy | `question`, setup assets | `real_world_tools` |
+| 12 | Learner-facing artifacts use clear domain names with no unrelated, legacy, copied, or unnecessary chapter/task prefixes | `question`, setup assets, `answer` | `clear_identifiers` |

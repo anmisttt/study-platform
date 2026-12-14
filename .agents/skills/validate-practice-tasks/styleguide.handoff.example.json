@@ -28,7 +28,8 @@
     },
     { "id": "docker_backed", "pass": true, "detail": "Not a Docker-backed task" },
     { "id": "compact_tests", "pass": true, "detail": "The non-Docker brief includes compact assertions and only a short Python run instruction; the checks are obvious without comments" },
-    { "id": "real_world_tools", "pass": true, "detail": "Uses Python's real execution model and standard-library concurrency primitives rather than a custom runtime mock" }
+    { "id": "real_world_tools", "pass": true, "detail": "Uses Python's real execution model and standard-library concurrency primitives rather than a custom runtime mock" },
+    { "id": "clear_identifiers", "pass": true, "detail": "Names such as leaderless_store.py and replicas carry no stray chapter or task prefixes" }
   ],
   "violations": [
     {
