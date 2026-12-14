@@ -74,6 +74,19 @@ describe("FormattedText", () => {
     expect(document.querySelectorAll(".formatted-text__numbered-item")).toHaveLength(3);
   });
 
+  it("shows a task range in one badge and widens the badge column", () => {
+    const { container } = render(
+      <FormattedText text={["1–3. Complete the lab file:", "5. Paste the output."].join("\n")} />,
+    );
+
+    const badges = document.querySelectorAll(".formatted-text__numbered-badge");
+    expect(badges[0]).toHaveTextContent("1–3");
+    expect(badges[0]).toHaveClass("formatted-text__numbered-badge--range");
+    expect(badges[1]).toHaveTextContent("5");
+    expect(screen.getByText("Complete the lab file:").closest("li")).toHaveAttribute("value", "1");
+    expect(container.firstChild).toHaveClass("formatted-text--range-badges");
+  });
+
   it("does not treat mid-sentence numbers as list markers", () => {
     render(<FormattedText text="Use version 1.2 of the protocol." />);
 

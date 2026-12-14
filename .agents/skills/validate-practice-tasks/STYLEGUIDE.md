@@ -57,7 +57,7 @@ Record the current leader and replica assignment for comparison after the change
 
 ## 5. No markdown decoration outside code fences
 
-- In `task` and `question`, do **not** use markdown headings or other structural markdown outside fenced code.
+- In `task`, `question`, and `answer`, do **not** use markdown headings or other structural markdown outside fenced code. Turn a section heading into a plain prose line or a numbered list item.
   - Forbidden outside fences: `#` / `##` / … headings, `**bold**`, `*italic*` emphasis used as decoration, `>` blockquotes, horizontal rules.
 - Allowed outside fences: plain prose, numbered/bulleted lists, inline `` `backticks` `` for short identifiers/commands, `|` tables, and the cut markers defined in Section 3.
 - Inside fenced code, language-native `#` comments and other syntax are fine.
@@ -73,6 +73,9 @@ Record the current leader and replica assignment for comparison after the change
 
 - Do not author or style-check `answer` before solving. Validation judges only a blind solution against `task` + `question`.
 - After the tutor accepts a blind solution, store that solution verbatim in `answer`. Do not create or grade a separate reference solution.
+- The stored `answer` must meet Section 5. The solver writes its solution that way; if it still contains forbidden decoration, strip only those markers when storing, and change no wording and nothing inside fenced code.
+- Number the answer by the brief's tasks: each deliverable sits under a numbered item whose number is the task it answers, so Task 5's output is under `5.`. Give each task its own item. When one complete file holds the work of several tasks, number its item with that task range, for example ``1–3. Complete `lab.py`:``. Skip tasks with nothing to submit instead of renumbering from `1.`.
+- Keep prose short. Under each task item, write short bullets of one or two sentences instead of long paragraphs, and do not hard-wrap lines, because the UI keeps every line break. When the brief asks for a sentence count, write one sentence per bullet; when it asks for one paragraph, keep that paragraph short.
 - When validation accepts another solution later, replace `answer` with that most recently accepted solution.
 
 ## 7. Separate starter code from task instructions
@@ -237,7 +240,7 @@ Stdlib-only Python tasks (no broker/DB) stay on native Python prerequisites and 
 
 ## Quick checklist
 
-The styleguide gate checks every rule except 6, which the validation parent enforces at promotion, and reports one `checks` entry per id below.
+The styleguide gate checks every rule except 6, and rule 5 only in `task` and `question`. The validation parent enforces rule 6 and rule 5 for `answer` at promotion. The gate reports one `checks` entry per id below.
 
 | # | Rule | Where | Check ids |
 | --- | --- | --- | --- |
@@ -245,8 +248,8 @@ The styleguide gate checks every rule except 6, which the validation parent enfo
 | 2 | Operational commands and task-relevant starter code use tagged fences | `question` | `fenced_code` |
 | 3 | Large current-state inspection code/text is inside a titled cut; prerequisites and numbered tasks stay visible outside it | `question` | `current_state_cut` |
 | 4 | Required work uses numbered tasks `1.`, `2.`, …; no `Part A` / `Part B` or lettered sections | `question` | `numbered_steps` |
-| 5 | No `#` headings / decorative markdown outside fences, except `\|` tables and defined cut markers | `task`, `question` | `no_md_decoration` |
-| 6 | Validation stores the exact most recently tutor-accepted blind solution; no separately authored or graded reference | `answer` | — |
+| 5 | No `#` headings / decorative markdown outside fences, except `\|` tables and defined cut markers | `task`, `question`, `answer` | `no_md_decoration` |
+| 6 | Validation stores the most recently tutor-accepted blind solution verbatim, with only Section 5 decoration stripped; it is numbered by the brief's task numbers and uses short bullets instead of long prose; no separately authored or graded reference | `answer` | — |
 | 7 | Starter code contains no completed solution and may use terse implement/TODO markers; detailed instructions appear only in numbered tasks after the code block | `question` | `no_solution_leakage`, `instruction_separation` |
 | 8 | Prerequisites listed; non-trivial installs in one commented fenced block | `question` | `prereqs_install` |
 | 9 | Docker tasks: GHCR image supplies non-task setup and the brief follows the Section 9 layout | `question` | `docker_backed` |

@@ -16,7 +16,8 @@ type CutBlock = {
 };
 type ContentBlock = ParagraphBlock | CodeBlock | CutBlock;
 
-const NUMBERED_LINE_PATTERN = /^(\d+)\.\s+(.*)$/;
+const NUMBERED_LINE_PATTERN = /^(\d+)(?:[–-](\d+))?\.\s+(.*)$/;
+const RANGE_LINE_PATTERN = /^\d+[–-]\d+\.\s/m;
 const NUMBERED_BODY_INDENT_PATTERN = /^(?: {3,}|\t)/;
 const TABLE_ROW_PATTERN = /^\s*\|.*\|\s*$/;
 const TABLE_DIVIDER_PATTERN = /^\s*\|(?:\s*:?-+:?\s*\|)+\s*$/;
@@ -186,13 +187,13 @@ function renderParagraphContent(
 
     const numberedMatch = NUMBERED_LINE_PATTERN.exec(lines[index] ?? "");
     if (numberedMatch) {
-      const items: Array<{ number: string; text: string }> = [];
+      const items: Array<{ number: string; end?: string; text: string }> = [];
       while (index < lines.length) {
         const match = NUMBERED_LINE_PATTERN.exec(lines[index] ?? "");
         if (!match) {
           break;
         }
-        items.push({ number: match[1], text: match[2] });
+        items.push({ number: match[1], end: match[2], text: match[3] });
         index += 1;
       }
 
@@ -204,8 +205,16 @@ function renderParagraphContent(
               className="formatted-text__numbered-item"
               value={Number(item.number)}
             >
-              <span className="formatted-text__numbered-badge" aria-hidden="true">
-                {item.number}
+              <span
+                className={[
+                  "formatted-text__numbered-badge",
+                  item.end ? "formatted-text__numbered-badge--range" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                aria-hidden="true"
+              >
+                {item.end ? `${item.number}–${item.end}` : item.number}
               </span>
               <span className="formatted-text__numbered-body">{renderInlineText(item.text)}</span>
             </li>
@@ -325,7 +334,15 @@ function FormattedText({ text, className, emphasizeFirstParagraph = false }: For
   };
 
   return (
-    <div className={["formatted-text", className].filter(Boolean).join(" ")}>
+    <div
+      className={[
+        "formatted-text",
+        RANGE_LINE_PATTERN.test(text) ? "formatted-text--range-badges" : "",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
       {blocks.map((block, index) => {
         if (block.kind === "cut") {
           return (
