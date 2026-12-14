@@ -1,17 +1,17 @@
 # Public tasks architecture
 
-Updated October 28, 2026. Chapter tasks are public: anyone can open a task link, read the question, navigate the chapter, and reveal the reference answer without signing in or joining a room. Answering, AI checking, voice input, shared drafts, and progress still require a room. Creating a room requires sign-in, and AI features use the room owner's OpenAI key.
+Updated October 28, 2026. Chapter tasks are public: anyone can open a task link, read the question, navigate the chapter, and reveal the reference answer without signing in or joining a room. Answering, AI checking, voice input, shared drafts, and progress still require a room. Creating a room requires sign-in, and AI features use the room owner's keys: a tutor key for checking and an OpenAI transcriber key for voice input.
 
 **Access matrix**
 
 | Route | Access | Notes |
 | --- | --- | --- |
 | `GET /chapters` | Public | Chapter list. |
-| `GET /chapters/:chapterId` | Public | Chapter content as `RoomDetails` with `roomId: null`, `hasOwnerLlmKey: false`, and no answers. Built by `chapterDetails(chapter, null)` in `backend/src/db/roomContext.ts`, the same code that builds room snapshots. |
+| `GET /chapters/:chapterId` | Public | Chapter content only: no room, key status, or answers. |
 | `POST /rooms` | Sign-in | Creates a room owned by the session user. |
 | `POST /rooms/:roomId/participants/me`, `GET /me/rooms`, `DELETE /rooms/:roomId` | Sign-in | See [room participation architecture](room-participation-architecture.md). |
 | `/ws/rooms/:roomId` | Room | Shared drafts and room snapshots. Anyone with the room link. |
-| `POST /rooms/:roomId/questions/:questionId/check`, `POST /realtime/transcription-token` | Room + owner key | Paid with the room owner's OpenAI key; legacy ownerless rooms are rejected. |
+| `POST /rooms/:roomId/questions/:questionId/check`, `POST /realtime/transcription-token` | Room + owner key | Paid with the room owner's tutor or transcriber key; legacy ownerless rooms are rejected. |
 
 **Frontend**
 
