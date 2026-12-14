@@ -141,12 +141,12 @@ function ProfileContent({ profile }: { profile: UserProfile }) {
     {notice && <p className="account-notice" role="status">{notice}</p>}
     {params.get("returnTo") && <Link className="return-to-room" to={safeReturnTo(params.get("returnTo"))}>Return to your room</Link>}
     <div className="profile-settings">
-      <section className="profile-panel"><h2>OpenAI API key</h2><p>Anyone with one of your room links can check solutions and use voice input through your OpenAI account.</p>
+      <section className="profile-panel"><h2>AI provider API key</h2><p>Anyone with one of your room links can check solutions and use voice input through your AI provider account.</p>
         <p className="key-status">{profile.llmKey.configured ? `Saved key ending in ${profile.llmKey.lastFour}` : "No key saved"}</p>
         <form className="account-form" onSubmit={event => { event.preventDefault(); void changeKey("PUT"); }}><label>{profile.llmKey.configured ? "Replace API key" : "API key"}<input name="apiKey" type="password" required autoComplete="off" spellCheck={false} maxLength={1024} value={apiKey} onChange={event => setApiKey(event.target.value)} /></label>
           <div className="account-actions"><button className="primary-button" disabled={pending || !apiKey.trim()}>Save key</button>
             {profile.llmKey.configured && <button className="secondary-button" type="button" disabled={pending} onClick={() => void changeKey("DELETE")}>Remove key</button>}</div>
-        </form><p className="account-help">Stored encrypted. Saving does not make an OpenAI request. Rooms you participate in use their author's key.</p>
+        </form><p className="account-help">Stored encrypted. Saving does not make an AI provider request. Rooms you participate in use their author's key.</p>
       </section>
     </div>
     <section aria-labelledby="your-rooms-title">

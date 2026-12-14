@@ -88,7 +88,7 @@ function QuestionCard({
 
   const isOverAnswerLimit = answerInput.length > MAX_ANSWER_LENGTH;
   const isCheckDisabled = !llmEnabled || isChecking || !answerInput.trim() || isOverAnswerLimit;
-  const checkButtonTooltip = !llmEnabled ? "The room owner needs to add an OpenAI key." : getCheckButtonTooltip(isChecking, answerInput, isOverAnswerLimit);
+  const checkButtonTooltip = !llmEnabled ? "The room owner needs to add an AI provider key." : getCheckButtonTooltip(isChecking, answerInput, isOverAnswerLimit);
   const showAnswer = !isChecking && (isAnswerVisible || (!isEditingLocally && response?.result));
   const showEditor = !isChecking && (isEditingLocally || !response?.result);
   const charRatio = Math.min(1, answerInput.length / MAX_ANSWER_LENGTH);

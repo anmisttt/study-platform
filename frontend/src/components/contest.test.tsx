@@ -585,20 +585,20 @@ describe("Contest", () => {
 
   it("takes owner-key availability from the room summary", () => {
     renderContest({ roomId: "ABC123", questionRef: "theory-1", initialSession: sessionWithRoom(), hasOwnerLlmKey: false });
-    expect(screen.getByText(/AI features need an OpenAI key/)).toBeTruthy();
+    expect(screen.getByText(/AI features need an AI provider key/)).toBeTruthy();
 
     act(() => {
       draftApi.emitRoomSummary({ roomId: "ABC123", hasOwnerLlmKey: true, chapters: [] });
     });
 
-    expect(screen.queryByText(/AI features need an OpenAI key/)).toBeNull();
+    expect(screen.queryByText(/AI features need an AI provider key/)).toBeNull();
   });
 
   it("hides the owner-key notice and keeps Check disabled until the room summary arrives", () => {
     draftApi.answerInput = "An answer";
     render(<ContestHarness roomId="ABC123" questionRef="theory-1" initialSession={sessionWithRoom()} />);
 
-    expect(screen.queryByText(/AI features need an OpenAI key/)).toBeNull();
+    expect(screen.queryByText(/AI features need an AI provider key/)).toBeNull();
     expect(screen.getByRole("button", { name: "Check" })).toBeDisabled();
   });
 
@@ -640,7 +640,7 @@ describe("Contest", () => {
       renderContest({ questionRef: "theory-1", initialSession: sessionWithRoom() });
 
       expect(screen.getByRole("button", { name: "Create a room" })).toBeTruthy();
-      expect(screen.queryByText(/AI features need an OpenAI key/)).toBeNull();
+      expect(screen.queryByText(/AI features need an AI provider key/)).toBeNull();
     });
 
     it("shows the owner-key notice in a room without an owner key", () => {
@@ -651,7 +651,7 @@ describe("Contest", () => {
         hasOwnerLlmKey: false,
       });
 
-      expect(screen.getByText(/AI features need an OpenAI key/)).toBeTruthy();
+      expect(screen.getByText(/AI features need an AI provider key/)).toBeTruthy();
     });
 
     it("creates a room from the hint and stays on the same question", async () => {
