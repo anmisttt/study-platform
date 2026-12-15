@@ -74,13 +74,22 @@ def test_one_vote_per_term(tmp):
     expect(node.request_vote(first), (2, True),
            "The same candidate asking again (a retried RPC) still gets the vote")
 
+    node.deadline = 0
+    third = raft_pb2.VoteRequest(term=3, candidate_id="n3", last_log_index=0, last_log_term=0)
+    expect(node.request_vote(third), (3, True),
+           "A newer term clears the old vote, so its candidate can get yours")
+    expect(node.deadline > 0, True,
+           "A granted vote counts as contact from a live candidate, so the election timer restarts")
+
 
 def test_vote_compares_last_term_then_length(tmp):
-    node = make_node(tmp, term=2, log=[(1, "set a 1"), (2, "set b 2")])
+    node = make_node(tmp, term=2, log=[(1, "set a 1"), (2, "set b 2")], role="leader")
     older_term = raft_pb2.VoteRequest(term=3, candidate_id="n2", last_log_index=9, last_log_term=1)
     expect(node.request_vote(older_term), (3, False),
            "Refuse a candidate whose last entry has an older term, even if its log is longer; "
            "the reply still carries the newer term you adopted")
+    expect(node.role, "follower",
+           "A leader that adopts a newer term becomes a follower, even when it refuses the vote")
     shorter = raft_pb2.VoteRequest(term=4, candidate_id="n3", last_log_index=1, last_log_term=2)
     expect(node.request_vote(shorter), (4, False),
            "Refuse a candidate with the same last term but a shorter log")
@@ -94,10 +103,13 @@ def test_append_from_new_leader_makes_follower(tmp):
     node = make_node(tmp, term=3, role="candidate")
     heartbeat = raft_pb2.AppendRequest(term=3, leader_id="n2", prev_log_index=0, prev_log_term=0,
                                        entries=[], leader_commit=0)
+    node.deadline = 0
     expect(node.append_entries(heartbeat), (3, True),
            "A heartbeat from a leader of your own term succeeds")
     expect(node.role, "follower", "A candidate that hears from a leader of its term becomes a follower")
     expect(node.leader_id, "n2", "leader_id names the sender")
+    expect(node.deadline > 0, True,
+           "A heartbeat from a live leader restarts the election timer")
 
 
 def test_append_refused_when_prev_entry_differs(tmp):
@@ -141,6 +153,12 @@ def test_append_resend_keeps_tail_and_caps_commit(tmp):
     # The leader vouched for index 1 only; index 2 and 3 may differ from the leader's log.
     expect(node.commit_index, 1,
            "commit_index becomes min(leader_commit, last index this request covers)")
+
+    late = raft_pb2.AppendRequest(term=1, leader_id="n2", prev_log_index=0, prev_log_term=0,
+                                  entries=[], leader_commit=0)
+    expect(node.append_entries(late), (1, True), "A heartbeat from the current leader succeeds")
+    expect(node.commit_index, 1,
+           "commit_index never moves backwards, even when a heartbeat carries a lower leader_commit")
 
 
 def test_success_reply_advances_match_and_commit(tmp):
