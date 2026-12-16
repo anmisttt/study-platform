@@ -22,7 +22,7 @@ function room(roomId: string, isAuthor: boolean, overrides: Partial<ProfileRoomS
     ...overrides,
   };
 }
-function response(payload: unknown, status = 200) { return new Response(JSON.stringify(payload), { status }); }
+function response(payload: unknown, status = 200) { return new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } }); }
 function showProfile() { return render(<MemoryRouter><ProfilePage /></MemoryRouter>); }
 function filters() { return within(screen.getByRole("group", { name: "Filter rooms" })); }
 beforeEach(() => {
