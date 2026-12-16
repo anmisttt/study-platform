@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TUTOR_MODELS } from "@study-platform/shared";
 import { Tutor, tutorLangfuseConfig, tutorLangfuseTraceAttributes } from "./tutor.js";
 
+vi.mock("../observability/langfuse.js", () => ({ initializeLangfuseTracing: vi.fn() }));
+
 const request: TutorEvaluationRequest = {
   itemType: "theory",
   question: "What is replication?",
