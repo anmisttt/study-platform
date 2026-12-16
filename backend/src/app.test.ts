@@ -20,6 +20,7 @@ let db: RoomsDb;
 let server: Server;
 let base: string;
 let emails: AuthEmail[];
+let emailError: Error | undefined;
 let services: LlmServices;
 let application: ReturnType<typeof createApplication>;
 const config = {
@@ -56,9 +57,9 @@ async function expectAnonymousProfile(cookie = "") {
   expect(await response.json()).toBeNull();
 }
 beforeEach(async () => {
-  db = new RoomsDb(":memory:"); db.initializeSchema(); emails = [];
+  db = new RoomsDb(":memory:"); db.initializeSchema(); emails = []; emailError = undefined;
   services = { grade: vi.fn(async () => ({ rating: 4, comment: "Good answer." })), transcribe: vi.fn(async () => ({ value: "ephemeral-token", expires_at: 100 })) };
-  application = createApplication({ roomsDb: db, config, sendEmail: async email => { emails.push(email); }, llm: services });
+  application = createApplication({ roomsDb: db, config, sendEmail: async email => { if (emailError) throw emailError; emails.push(email); }, llm: services });
   server = createServer(application.app);
   server.listen(0, "127.0.0.1"); await once(server, "listening");
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -123,6 +124,76 @@ describe("accounts and permissions", () => {
     await api("/api/auth/sign-out", "POST", {}, signedIn.cookie);
     await expectAnonymousProfile(signedIn.cookie);
     expect((await api("/rooms", "POST", undefined, signedIn.cookie)).status).toBe(401);
+  });
+  it("rejects sign-up with an email that is already registered, ignoring case", async () => {
+    expect((await api("/api/auth/sign-up/email", "POST", { email: "taken@example.com", password: "test-password-123" })).status).toBe(200);
+    const count = emails.length;
+    const duplicate = await api("/api/auth/sign-up/email", "POST", { email: "Taken@Example.com", password: "other-password-123" });
+    expect(duplicate.status).toBe(422);
+    expect(await duplicate.json()).toMatchObject({ code: "EMAIL_IN_USE", message: "This email is already in use.", methods: ["credential"] });
+    expect(emails.length).toBe(count);
+    expect((await api("/api/auth/sign-up/email", "POST", { email: "fresh@example.com", password: "test-password-123" })).status).toBe(200);
+  });
+  it("lists the provider when an email registered through OAuth signs up again", async () => {
+    await api("/api/auth/sign-up/email", "POST", { email: "octo@example.com", password: "test-password-123" });
+    db.run("UPDATE account SET providerId = 'github', accountId = '42', password = NULL");
+    const duplicate = await api("/api/auth/sign-up/email", "POST", { email: "octo@example.com", password: "test-password-123" });
+    expect(await duplicate.json()).toMatchObject({ code: "EMAIL_IN_USE", methods: ["github"] });
+  });
+  it("points password sign-in on an OAuth-only account to its provider, keeping other failures generic", async () => {
+    await api("/api/auth/sign-up/email", "POST", { email: "octo@example.com", password: "test-password-123" });
+    db.run("UPDATE account SET providerId = 'github', accountId = '42', password = NULL");
+    const noPassword = await api("/api/auth/sign-in/email", "POST", { email: "Octo@Example.com", password: "test-password-123" });
+    expect(noPassword.status).toBe(401);
+    expect(await noPassword.json()).toMatchObject({ code: "NO_PASSWORD", methods: ["github"] });
+    await user();
+    for (const body of [{ email: "owner@example.com", password: "wrong-password-123" }, { email: "nobody@example.com", password: "test-password-123" }]) {
+      const response = await api("/api/auth/sign-in/email", "POST", body);
+      expect(response.status).toBe(401);
+      expect(await response.json()).toMatchObject({ code: "INVALID_EMAIL_OR_PASSWORD" });
+    }
+  });
+  it.each([[1, 200], [0, 403]])("adds a password next to OAuth on reset (emailVerified=%i → sign-in %i)", async (verified, signInStatus) => {
+    await api("/api/auth/sign-up/email", "POST", { email: "octo@example.com", password: "test-password-123" });
+    db.run("UPDATE account SET providerId = 'github', accountId = '42', password = NULL");
+    db.run('UPDATE "user" SET emailVerified = ?', [verified]);
+    await api("/api/auth/request-password-reset", "POST", { email: "octo@example.com", redirectTo: `${origin}/reset-password` });
+    const token = new URL(emails.at(-1)!.text.split(" ").at(-1)!).pathname.split("/").at(-1);
+    expect((await api("/api/auth/reset-password", "POST", { token, newPassword: "replacement-password-123" })).status).toBe(200);
+    expect(db.all<{ providerId: string }>("SELECT providerId FROM account ORDER BY providerId").map(row => row.providerId)).toEqual(["credential", "github"]);
+    expect(db.get<{ emailVerified: number }>('SELECT emailVerified FROM "user"')?.emailVerified).toBe(verified);
+    expect((await api("/api/auth/sign-in/email", "POST", { email: "octo@example.com", password: "replacement-password-123" })).status).toBe(signInStatus);
+    const duplicate = await api("/api/auth/sign-up/email", "POST", { email: "octo@example.com", password: "test-password-123" });
+    expect((await duplicate.json()).methods.sort()).toEqual(["credential", "github"]);
+  });
+  it("logs failed email sends without links and returns JSON when a resend fails", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      emailError = new Error("SMTP down");
+      expect((await api("/api/auth/sign-up/email", "POST", { email: "down@example.com", password: "test-password-123" })).status).toBe(200);
+      expect(errors).toHaveBeenCalledWith('Failed to send "Verify your Study Platform email" email:', emailError);
+      expect(errors.mock.calls.some(([line]) => String(line).includes("[Better Auth]: Failed to run background task:"))).toBe(true);
+      const resend = await api("/api/auth/send-verification-email", "POST", { email: "down@example.com" });
+      expect(resend.status).toBe(503);
+      expect(await resend.json()).toMatchObject({ code: "EMAIL_SEND_FAILED", message: "We couldn't send the email. Please try again later." });
+      expect(JSON.stringify(errors.mock.calls.flat().map(String))).not.toMatch(/token|verify-email/i);
+    } finally { errors.mockRestore(); }
+  });
+  it("keeps expected auth errors out of the error log", async () => {
+    await user();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect((await api("/api/auth/sign-in/email", "POST", { email: "owner@example.com", password: "wrong-password-123" })).status).toBe(401);
+      expect((await api("/api/auth/sign-up/email", "POST", { email: "owner@example.com", password: "test-password-123" })).status).toBe(422);
+      await api("/api/auth/sign-up/email", "POST", { email: "unverified@example.com", password: "test-password-123" });
+      const unverified = await api("/api/auth/sign-in/email", "POST", { email: "unverified@example.com", password: "test-password-123" });
+      expect(await unverified.json()).toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
+      const { logger } = await application.auth.$context;
+      for (const message of ["account_not_linked", "State not found", "Invalid callbackURL: https://evil.example/"]) logger.error(message);
+      expect(errors).not.toHaveBeenCalled();
+      logger.error("unable_to_create_user");
+      expect(errors).toHaveBeenCalledWith("[Better Auth]: unable_to_create_user");
+    } finally { errors.mockRestore(); }
   });
   it("sends new verification links and rejects tampered verification tokens", async () => {
     await api("/api/auth/sign-up/email", "POST", { email: "new@example.com", password: "test-password-123" });

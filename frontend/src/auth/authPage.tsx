@@ -1,9 +1,26 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { authRequest, request, safeReturnTo } from "./client";
+import { ApiRequestError, authRequest, request, safeReturnTo } from "./client";
 
 type Mode = "login" | "register" | "verify" | "forgot" | "reset";
 const titles: Record<Mode, string> = { login: "Welcome back", register: "Create your account", verify: "Verify your email", forgot: "Reset your password", reset: "Choose a new password" };
+const expiredLink = "This link is invalid or has expired. Request a new email.";
+const expiredSignIn = "Your sign-in attempt expired. Please try again.";
+const failedSignIn = "We couldn't complete sign-in. Please try again.";
+// Codes Better Auth appends as ?error= to email links (uppercase) and OAuth redirects (lowercase), matched lowercased.
+const redirectErrors: Record<string, string> = {
+  invalid_token: expiredLink, token_expired: expiredLink,
+  user_not_found: "No account was found for this link. Create an account first.",
+  invalid_user: "This link is for a different account. Sign out and open it again.",
+  account_not_linked: "This email is already registered. Sign in with your email and password (verify your email first if you haven't).",
+  access_denied: "Sign-in was canceled.",
+  email_not_found: "Your GitHub or Google account didn't share an email address. Add a verified email there, or sign up with email and password.",
+  email_not_verified: "Verify your email first. Check your inbox for a verification link.",
+  signup_disabled: "New sign-ups are currently closed.",
+  unable_to_get_user_info: "We couldn't read your profile from GitHub or Google. Please try again.",
+  state_mismatch: expiredSignIn, state_not_found: expiredSignIn, invalid_callback_request: expiredSignIn, invalid_code: expiredSignIn, no_code: expiredSignIn,
+  unable_to_create_user: failedSignIn, unable_to_link_account: failedSignIn, unable_to_create_session: failedSignIn, internal_server_error: failedSignIn,
+};
 export default function AuthPage({ mode }: { mode: Mode }) {
   const [params] = useSearchParams();
   const returnTo = safeReturnTo(params.get("returnTo"));
@@ -11,18 +28,25 @@ export default function AuthPage({ mode }: { mode: Mode }) {
   const [email, setEmail] = useState(params.get("email") ?? "");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(params.get("error") ? "This link is invalid or has expired. Request a new email." : "");
+  const errorCode = params.get("error")?.toLowerCase();
+  const [error, setError] = useState<ReactNode>(!errorCode ? "" : Object.hasOwn(redirectErrors, errorCode) ? redirectErrors[errorCode] : "Sign-in failed. Please try again.");
   const [message, setMessage] = useState("");
   const [options, setOptions] = useState({ google: false, github: false, email: true });
+  const [optionsError, setOptionsError] = useState("");
   const loginUrl = `/login?returnTo=${encodeURIComponent(returnTo)}`;
   const callbackURL = `${window.location.origin}${loginUrl}&verified=1`;
-  useEffect(() => { void request<typeof options>("/auth-options").then(setOptions).catch(() => {}); }, []);
+  useEffect(() => {
+    void request<typeof options>("/auth-options").then(setOptions).catch((error: unknown) => {
+      console.error("Failed to load sign-in options:", error);
+      setOptionsError("Couldn't load Google and GitHub sign-in. Refresh the page to try again.");
+    });
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault(); setPending(true); setError(""); setMessage("");
     try {
       if (mode === "login") {
-        await authRequest("/sign-in/email", { email, password });
+        await authRequest("/sign-in/email", { email, password, callbackURL });
         setPassword(""); window.location.replace(returnTo);
       } else if (mode === "register") {
         await authRequest("/sign-up/email", { email, password, callbackURL });
@@ -37,7 +61,32 @@ export default function AuthPage({ mode }: { mode: Mode }) {
         await authRequest("/reset-password", { newPassword: password, token: params.get("token") });
         setPassword(""); navigate(`${loginUrl}&reset=1`, { replace: true });
       }
-    } catch (error) { setError(error instanceof Error ? error.message : "Please try again."); }
+    } catch (error) {
+      if (error instanceof ApiRequestError && (error.code === "EMAIL_IN_USE" || error.code === "NO_PASSWORD")) {
+        const methods = error.methods?.length ? error.methods : ["credential"];
+        const providers = (["github", "google"] as const).filter(provider => methods.includes(provider) && options[provider]);
+        const choices = [
+          methods.includes("credential") && <Link key="credential" to={`/login?email=${encodeURIComponent(email)}&returnTo=${encodeURIComponent(returnTo)}`}>your password</Link>,
+          ...providers.map(provider =>
+            <button key={provider} type="button" className="link-button" onClick={() => void social(provider)}>{provider === "github" ? "GitHub" : "Google"}</button>),
+        ].filter(Boolean);
+        const resetUrl = `/forgot-password?email=${encodeURIComponent(email)}&returnTo=${encodeURIComponent(returnTo)}`;
+        const signIn = choices.map((choice, index) => <span key={index}>{index > 0 && " or "}{choice}</span>);
+        if (error.code === "NO_PASSWORD") {
+          setError(choices.length
+            ? <>This account signs in with {signIn}. Continue with {providers.map(provider => provider === "github" ? "GitHub" : "Google").join(" or ")}, or <Link to={resetUrl}>set a password</Link> by email.</>
+            : <>This account doesn't have a password yet. <Link to={resetUrl}>Set a password</Link> by email.</>);
+        } else {
+          setError(methods.includes("credential")
+            ? <>This email is already in use. Sign in with {signIn}, or <Link to={resetUrl}>reset it</Link>.</>
+            : choices.length
+              ? <>This email is already in use. Sign in with {signIn}, or use a different one.</>
+              : <>This email is already in use. <Link to={resetUrl}>Set a password</Link> to sign in, or use a different one.</>);
+        }
+      } else if (error instanceof ApiRequestError && error.code === "EMAIL_NOT_VERIFIED") {
+        setError(<>Your email isn't verified yet. Check your inbox for a verification link, or <Link to={`/verify-email?email=${encodeURIComponent(email)}&returnTo=${encodeURIComponent(returnTo)}`}>resend it</Link>.</>);
+      } else setError(error instanceof Error ? error.message : "Please try again.");
+    }
     finally { setPending(false); }
   }
   async function social(provider: "google" | "github") {
@@ -56,6 +105,7 @@ export default function AuthPage({ mode }: { mode: Mode }) {
     {params.get("reset") === "1" && <p className="account-notice">Password updated. Sign in with your new password.</p>}
     {error && <p role="alert" className="account-error">{error}</p>}
     {message && <p role="status" className="account-notice">{message}</p>}
+    {optionsError && (mode === "login" || mode === "register") && <p className="account-notice">{optionsError}</p>}
     {(mode === "login" || mode === "register") && (options.google || options.github) && <div className="account-social">
       {options.google && <button type="button" className="secondary-button" disabled={pending} onClick={() => void social("google")}>Continue with Google</button>}
       {options.github && <button type="button" className="secondary-button account-social-button" disabled={pending} onClick={() => void social("github")}>

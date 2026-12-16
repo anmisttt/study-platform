@@ -6,7 +6,7 @@ import { ApiRequestError, request } from "./client";
 import { noLlmKeys } from "../test/fixtures";
 
 const profile = { id: "user-a", email: "a@example.com", llmKeys: noLlmKeys };
-function response(payload: unknown, status = 200) { return new Response(JSON.stringify(payload), { status }); }
+function response(payload: unknown, status = 200) { return new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } }); }
 function wrapper({ children }: { children: ReactNode }) {
   return <StrictMode><AuthProvider>{children}</AuthProvider></StrictMode>;
 }
