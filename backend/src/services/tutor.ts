@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { CheckResult, LlmProvider } from "@study-platform/shared";
+import { TUTOR_MODELS, type CheckResult, type LlmProvider } from "@study-platform/shared";
 import type { TextPromptClient } from "@langfuse/client";
 import { observeOpenAI, type LangfuseConfig } from "@langfuse/openai";
 import { propagateAttributes, startActiveObservation, type PropagateAttributesParams } from "@langfuse/tracing";
@@ -11,13 +11,6 @@ export type TutorTraceContext = {
   sessionId?: string;
   userId?: string;
   metadata?: Record<string, string>;
-};
-
-export const TUTOR_MODELS: Record<LlmProvider, string> = {
-  openai: "gpt-5.5",
-  anthropic: "claude-opus-5-5",
-  gemini: "gemini-3.8-flash",
-  openrouter: "openai/gpt-5.5",
 };
 
 /** Gemini and OpenRouter speak the OpenAI chat completions API. */
@@ -69,7 +62,7 @@ export class Tutor {
   private readonly maxTokens?: number;
   private readonly client: OpenAI | Anthropic;
 
-  constructor({ systemPrompt, provider = "openai", model = TUTOR_MODELS[provider], apiKey, temperature, maxTokens }: {
+  constructor({ systemPrompt, provider = "openai", model = TUTOR_MODELS[provider].default, apiKey, temperature, maxTokens }: {
     systemPrompt: TextPromptClient, provider?: LlmProvider, model?: string, apiKey: string, temperature: number, maxTokens?: number,
   }) {
     initializeLangfuseTracing();

@@ -3,7 +3,7 @@ import path from "path";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import dotenv from "dotenv";
-import type { PracticeItem } from "@study-platform/shared";
+import { TUTOR_MODELS, type PracticeItem } from "@study-platform/shared";
 import { chapters, getChapterById } from "../chapters.js";
 import { shutdownLangfuseTracing } from "../observability/langfuse.js";
 import { loadSystemPrompt } from "../prompts/loadSystemPrompt.js";
@@ -187,7 +187,7 @@ async function main(): Promise<void> {
 
   const tutor = new Tutor({
     systemPrompt: await loadSystemPrompt("practice"),
-    model: process.env.OPENAI_GRADE_MODEL ?? "gpt-5.5",
+    model: process.env.OPENAI_GRADE_MODEL ?? TUTOR_MODELS.openai.default,
     apiKey: process.env.OPENAI_API_KEY,
     temperature: 1,
   });

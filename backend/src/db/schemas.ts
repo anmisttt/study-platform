@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS user_llm_credentials (
   provider TEXT NOT NULL DEFAULT 'openai',
   ciphertext TEXT NOT NULL, nonce TEXT NOT NULL, auth_tag TEXT NOT NULL,
   encryption_version INTEGER NOT NULL, last_four TEXT NOT NULL,
+  model TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (user_id, purpose)
@@ -109,4 +110,4 @@ END;
  * Bumped with every incompatible schema change; PRAGMA user_version stores it. The migrations
  * that brought databases to version 4 have been removed now that production is on it.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;

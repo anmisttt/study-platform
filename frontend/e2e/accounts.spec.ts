@@ -29,9 +29,11 @@ test("verified account manages its profile, key, rooms and shared progress", asy
   await tutorKey.getByRole("button", { name: "Add key" }).click();
   await tutorKey.getByLabel("Also use for voice input").check();
   await tutorKey.getByLabel("API key", { exact: true }).fill("sk-browser-owner-private-123456");
-  await tutorKey.getByRole("button", { name: "Save key", exact: true }).click();
-  await expect(tutorKey.locator(".key-status")).toHaveText(/OpenAI.*3456/);
-  await expect(page.getByRole("region", { name: "Transcriber", exact: true }).locator(".key-status")).toHaveText(/OpenAI.*3456/);
+  await tutorKey.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(tutorKey.locator(".key-choice")).toHaveText("OpenAI · gpt-6.2-sol");
+  await expect(tutorKey.locator(".key-status")).toHaveText(/3456/);
+  await expect(page.getByRole("region", { name: "Transcriber", exact: true }).locator(".key-choice")).toHaveText("OpenAI · gpt-transcribe");
+  await expect(page.getByRole("region", { name: "Transcriber", exact: true }).locator(".key-status")).toHaveText(/3456/);
   await expect(tutorKey.getByLabel("API key", { exact: true })).toHaveCount(0);
   expect(authChecks).toHaveLength(0);
   await page.goto("/chapters/1/overview");
@@ -93,8 +95,8 @@ test("a room stays selected across chapters and its profile card lists every ans
   const tutorKey = page.getByRole("region", { name: "Tutor", exact: true });
   await tutorKey.getByRole("button", { name: "Add key" }).click();
   await tutorKey.getByLabel("API key", { exact: true }).fill("sk-browser-owner-private-123456");
-  await tutorKey.getByRole("button", { name: "Save key", exact: true }).click();
-  await expect(tutorKey.locator(".key-status")).toHaveText(/OpenAI.*3456/);
+  await tutorKey.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(tutorKey.locator(".key-status")).toHaveText(/3456/);
 
   await page.goto("/chapters/1/overview");
   await page.getByRole("button", { name: "Create a room", exact: true }).click();

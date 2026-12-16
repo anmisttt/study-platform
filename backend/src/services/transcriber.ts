@@ -1,3 +1,4 @@
+import { TRANSCRIBER_MODEL } from "@study-platform/shared";
 import { OpenAI } from "openai";
 
 export type TranscriptionClientSecret = {
@@ -34,7 +35,7 @@ export class Transcriber {
           audio: {
             input: {
               transcription: {
-                model: "gpt-transcribe",
+                model: TRANSCRIBER_MODEL,
                 ...(normalizedLanguages.length > 0
                   ? { languages: normalizedLanguages }
                   : {}),

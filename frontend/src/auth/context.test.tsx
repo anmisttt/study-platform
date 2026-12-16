@@ -98,7 +98,7 @@ it("keeps a pending initial auth check from restoring the profile after sign-out
 it("updates key status from an action response without fetching the profile again", async () => {
   const { result } = renderHook(useAuth, { wrapper });
   await waitFor(() => expect(result.current.profile).toEqual(profile));
-  const llmKeys = { ...noLlmKeys, tutor: { configured: true, provider: "anthropic" as const, lastFour: "1234", updatedAt: "2026-10-11T00:00:00Z" } };
+  const llmKeys = { ...noLlmKeys, tutor: { configured: true, provider: "anthropic" as const, model: "claude-opus-5-5", lastFour: "1234", updatedAt: "2026-10-11T00:00:00Z" } };
   await act(async () => { result.current.updateKeyStatus(llmKeys); });
   expect(result.current.profile).toEqual({ ...profile, llmKeys });
   expect(fetch).toHaveBeenCalledOnce();

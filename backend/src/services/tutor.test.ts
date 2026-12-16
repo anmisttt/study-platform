@@ -1,7 +1,8 @@
 import type { TextPromptClient } from "@langfuse/client";
 import type { TutorEvaluationRequest } from "../prompts/user-prompt.js";
-import { describe, expect, it } from "vitest";
-import { tutorLangfuseConfig, tutorLangfuseTraceAttributes } from "./tutor.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TUTOR_MODELS } from "@study-platform/shared";
+import { Tutor, tutorLangfuseConfig, tutorLangfuseTraceAttributes } from "./tutor.js";
 
 const request: TutorEvaluationRequest = {
   itemType: "theory",
@@ -54,4 +55,21 @@ it("attributes room costs to the owner and records the initiator separately", ()
   expect(attributes.userId).toBe("owner");
   expect(attributes.sessionId).toBe("room");
   expect(attributes.metadata).toMatchObject({ actorId: "guest-account" });
+});
+
+describe("tutor model", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it.each([[undefined, TUTOR_MODELS.gemini.default], ["gemini-4-carbon", "gemini-4-carbon"]])("sends model %s as %s", async (model, sent) => {
+    const fetch = vi.fn(async () => Response.json({
+      id: "chat", object: "chat.completion", created: 0, model: sent,
+      choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: '{"rating":4,"comment":"Good."}' } }],
+    }));
+    vi.stubGlobal("fetch", fetch);
+    const tutor = new Tutor({ systemPrompt: { ...systemPrompt(), compile: () => "system prompt" } as TextPromptClient, provider: "gemini", model, apiKey: "AIzaTestKey", temperature: 1 });
+    expect(await tutor.evaluateAnswer(request)).toEqual({ rating: 4, comment: "Good." });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain("generativelanguage.googleapis.com");
+    expect(JSON.parse(String(init.body)).model).toBe(sent);
+  });
 });

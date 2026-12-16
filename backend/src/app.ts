@@ -23,12 +23,12 @@ import { tutorEvaluationRequestForItem, type TutorEvaluationRequest } from "./pr
 import { Transcriber, type TranscriptionClientSecret } from "./services/transcriber.js";
 
 export type LlmServices = {
-  grade: (key: { provider: LlmProvider; apiKey: string }, type: QuestionType, request: TutorEvaluationRequest, trace: TutorTraceContext) => Promise<CheckResult>;
+  grade: (key: { provider: LlmProvider; model: string; apiKey: string }, type: QuestionType, request: TutorEvaluationRequest, trace: TutorTraceContext) => Promise<CheckResult>;
   transcribe: (apiKey: string, languages: string[], safetyIdentifier: string) => Promise<TranscriptionClientSecret>;
 };
 const defaultLlm: LlmServices = {
-  grade: async ({ provider, apiKey }, type, request, trace) => new Tutor({
-    provider, apiKey, systemPrompt: await loadSystemPrompt(type), temperature: 1,
+  grade: async ({ provider, model, apiKey }, type, request, trace) => new Tutor({
+    provider, model, apiKey, systemPrompt: await loadSystemPrompt(type), temperature: 1,
   }).evaluateAnswer(request, trace),
   transcribe: (apiKey, languages, safetyIdentifier) => new Transcriber({ apiKey }).createTranscriptionClientSecret({ languages, safetyIdentifier }),
 };
@@ -150,6 +150,7 @@ export function createApplication({ roomsDb, config, sendEmail, llm = defaultLlm
     let questionId = readParam(req.params.questionId) ?? "";
     let key = "";
     let acquired = false;
+    let model: string | undefined;
     try {
       const answer = ensureAnswer(req.body?.answer);
       const baseRevision = ensureBaseRevision(req.body?.baseRevision);
@@ -161,6 +162,7 @@ export function createApplication({ roomsDb, config, sendEmail, llm = defaultLlm
       key = `${roomId}:${chapterId}:${questionId}`;
       const actor = await session(req);
       const { ownerId, key: tutorKey } = ownerKey(roomId, "tutor");
+      model = tutorKey.model;
       roomsDb.assertAnswerRevision(roomId, chapter.id, resolved.type, resolved.index, baseRevision);
       if (inFlight.has(key)) throw new HttpError(409, "ALREADY_CHECKING", "This question is already being checked.");
       inFlight.add(key);
@@ -181,7 +183,7 @@ export function createApplication({ roomsDb, config, sendEmail, llm = defaultLlm
       res.json({ ...result, revision });
     } catch (error) {
       respondWithError(res, error, "Failed to evaluate answer.", {
-        answers: error instanceof ConflictError && roomsDb.getRoom(roomId) ? getRoomChapterAnswers(roomId, chapterId, roomsDb) : undefined,
+        answers: error instanceof ConflictError && roomsDb.getRoom(roomId) ? getRoomChapterAnswers(roomId, chapterId, roomsDb) : undefined, model,
       });
     } finally {
       if (acquired) { inFlight.delete(key); realtime.setChecking(roomId, chapterId, questionId, false); }
