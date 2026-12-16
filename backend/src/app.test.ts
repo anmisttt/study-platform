@@ -9,7 +9,7 @@ import { createApplication, type LlmServices } from "./app.js";
 import { RoomsDb } from "./db/roomsDb.js";
 import { createAuth, type AuthEmail } from "./auth.js";
 import { chapters } from "./chapters.js";
-import { MAX_ANSWER_LENGTH } from "@study-platform/shared";
+import { MAX_ANSWER_LENGTH, TRANSCRIBER_MODEL, TUTOR_MODELS } from "@study-platform/shared";
 import { getRoomSummary } from "./db/roomContext.js";
 
 const origin = "http://localhost:5173";
@@ -314,7 +314,7 @@ describe("room owner credentials and progress", () => {
     ]);
     expect(broadcast.mock.lastCall?.[0]).toMatchObject({ roomId: id, chapterId: chapters[0].id });
     expect(broadcast.mock.lastCall?.[0].theory[0]).toMatchObject({ user_answer: "Better answer", revision: 2 });
-    expect(vi.mocked(services.grade).mock.calls.map(call => call[0])).toEqual([{ provider: "openai", apiKey: ownerKey }, { provider: "openai", apiKey: ownerKey }]);
+    expect(vi.mocked(services.grade).mock.calls.map(call => call[0])).toEqual([{ provider: "openai", model: "gpt-6.2-sol", apiKey: ownerKey }, { provider: "openai", model: "gpt-6.2-sol", apiKey: ownerKey }]);
     expect(vi.mocked(services.grade).mock.calls[0][3]).toMatchObject({
       userId: owner.id,
       metadata: {
@@ -363,10 +363,10 @@ describe("room owner credentials and progress", () => {
   });
   it("grades with the tutor provider and transcribes with the separate transcriber key", async () => {
     const owner = await user(); const id = await room(owner.cookie);
-    await api("/me/llm-keys/tutor", "PUT", { provider: "gemini", apiKey: "AIzaOwnerPrivateGeminiKey" }, owner.cookie);
+    await api("/me/llm-keys/tutor", "PUT", { provider: "gemini", apiKey: "AIzaOwnerPrivateGeminiKey", model: "gemini-4-neon" }, owner.cookie);
     await api("/me/llm-keys/transcriber", "PUT", { provider: "openai", apiKey: ownerKey }, owner.cookie);
     expect((await api(checkPath(id, "theory-1"), "POST", { answer: "Answer", baseRevision: 0 })).status).toBe(200);
-    expect(vi.mocked(services.grade).mock.calls[0][0]).toEqual({ provider: "gemini", apiKey: "AIzaOwnerPrivateGeminiKey" });
+    expect(vi.mocked(services.grade).mock.calls[0][0]).toEqual({ provider: "gemini", model: "gemini-4-neon", apiKey: "AIzaOwnerPrivateGeminiKey" });
     expect((await api("/realtime/transcription-token", "POST", { roomId: id })).status).toBe(200);
     expect(services.transcribe).toHaveBeenCalledWith(ownerKey, [], `${owner.id}:${id}`);
   });
@@ -382,8 +382,28 @@ describe("room owner credentials and progress", () => {
     const saved = await (await put("tutor", { apiKey: ownerKey, useForTranscriber: true })).json();
     expect(saved).toMatchObject({ tutor: { provider: "openai", lastFour: "3456" }, transcriber: { provider: "openai", lastFour: "3456" } });
     await put("tutor", { provider: "openrouter", apiKey: "sk-or-owner-private-7777" });
-    expect(application.accounts.decryptKey(owner.id, "tutor")).toEqual({ provider: "openrouter", apiKey: "sk-or-owner-private-7777" });
-    expect(application.accounts.decryptKey(owner.id, "transcriber")).toEqual({ provider: "openai", apiKey: ownerKey });
+    expect(application.accounts.decryptKey(owner.id, "tutor")).toEqual({ provider: "openrouter", model: "openai/gpt-6.2-sol", apiKey: "sk-or-owner-private-7777" });
+    expect(application.accounts.decryptKey(owner.id, "transcriber")).toEqual({ provider: "openai", model: TRANSCRIBER_MODEL, apiKey: ownerKey });
+  });
+  it("changes only the tutor model while keeping the stored key", async () => {
+    const owner = await user();
+    const put = (purpose: string, body: unknown) => api(`/me/llm-keys/${purpose}`, "PUT", body, owner.cookie);
+    expect((await put("tutor", { provider: "openai", model: "gpt-6-luna" })).status).toBe(400);
+    expect(await (await put("tutor", { apiKey: ownerKey })).json()).toMatchObject({ tutor: { provider: "openai", model: TUTOR_MODELS.openai.default }, transcriber: { model: null } });
+    const saved = await (await put("tutor", { provider: "openai", apiKey: "", model: "gpt-6-luna" })).json();
+    expect(saved.tutor).toMatchObject({ provider: "openai", model: "gpt-6-luna", lastFour: "3456" });
+    expect(application.accounts.decryptKey(owner.id, "tutor")).toEqual({ provider: "openai", model: "gpt-6-luna", apiKey: ownerKey });
+    expect((await put("tutor", { provider: "anthropic", model: "claude-haiku-5-5" })).status).toBe(400);
+    expect((await put("tutor", { provider: "openai", model: "claude-haiku-5-5" })).status).toBe(400);
+    expect((await put("transcriber", { apiKey: ownerKey, model: "gpt-6-luna" })).status).toBe(400);
+    expect(application.accounts.decryptKey(owner.id, "tutor").model).toBe("gpt-6-luna");
+    expect(await (await put("tutor", { provider: "openai", useForTranscriber: true })).json()).toMatchObject({
+      tutor: { model: TUTOR_MODELS.openai.default, lastFour: "3456" }, transcriber: { provider: "openai", model: TRANSCRIBER_MODEL, lastFour: "3456" },
+    });
+    expect(application.accounts.decryptKey(owner.id, "transcriber").apiKey).toBe(ownerKey);
+    expect((await put("transcriber", { provider: "openai" })).status).toBe(400);
+    await put("tutor", { provider: "anthropic", apiKey: "sk-ant-owner-private-1234", model: "claude-sonnet-5-5" });
+    expect(application.accounts.decryptKey(owner.id, "tutor")).toEqual({ provider: "anthropic", model: "claude-sonnet-5-5", apiKey: "sk-ant-owner-private-1234" });
   });
   it("encrypts keys, returns only masked status, and detects tampering", async () => {
     const owner = await user();
@@ -394,7 +414,7 @@ describe("room owner credentials and progress", () => {
     expect(application.accounts.decryptKey(owner.id, "tutor").apiKey).toBe(ownerKey);
     expect(JSON.stringify(await (await api("/me", "GET", undefined, owner.cookie)).json())).not.toContain(ownerKey);
     application.accounts.saveKey(owner.id, "tutor", { provider: "anthropic", apiKey: "sk-ant-replacement-999999" });
-    expect(application.accounts.decryptKey(owner.id, "tutor")).toEqual({ provider: "anthropic", apiKey: "sk-ant-replacement-999999" });
+    expect(application.accounts.decryptKey(owner.id, "tutor")).toEqual({ provider: "anthropic", model: "claude-opus-5-5", apiKey: "sk-ant-replacement-999999" });
     const other = await user("other@example.com");
     db.run("UPDATE user_llm_credentials SET user_id = ? WHERE user_id = ?", [other.id, owner.id]);
     expect(() => application.accounts.decryptKey(other.id, "tutor")).toThrow("cannot be read");
@@ -402,6 +422,9 @@ describe("room owner credentials and progress", () => {
     expect(() => application.accounts.decryptKey(owner.id, "tutor")).toThrow("cannot be read");
     db.run("UPDATE user_llm_credentials SET provider = 'anthropic', auth_tag = ? WHERE user_id = ?", [Buffer.alloc(16).toString("base64"), owner.id]);
     expect(() => application.accounts.decryptKey(owner.id, "tutor")).toThrow("cannot be read");
+    db.run("UPDATE user_llm_credentials SET provider = 'retired' WHERE user_id = ?", [owner.id]);
+    expect((await (await api("/me", "GET", undefined, owner.cookie)).json()).llmKeys.tutor).toMatchObject({ configured: true, provider: null, model: null });
+    expect(() => application.accounts.decryptKey(owner.id, "tutor")).toThrow("no longer supported");
   });
   it("rejects concurrent checks before charging and cannot restore a deleted room", async () => {
     const owner = await user(); const id = await room(owner.cookie); application.accounts.saveKey(owner.id, "tutor", { apiKey: ownerKey, useForTranscriber: true });
@@ -453,6 +476,7 @@ describe("room owner credentials and progress", () => {
     const response = await api(checkPath(id, "theory-1"), "POST", { answer: "Answer", baseRevision: 0 });
     const payload = await response.json();
     expect(payload.code).toBe(expectedCode); expect(JSON.stringify(payload)).not.toContain(ownerKey);
+    if (expectedCode === "LLM_MODEL_UNAVAILABLE") expect(payload.error).toBe("The AI provider can't run the model gpt-6.2-sol: it may have been retired, or the room owner's key has no access to it. Ask the room owner to choose another model in their profile.");
     expect(db.getChapterAnswers(id, chapters[0].id).theory).toEqual([]);
     expect((await api(checkPath(id, "theory-1"), "POST", { answer: "Answer", baseRevision: 0 })).status).toBe(200);
     expect((await api(checkPath(id, "theory-1"), "POST", { answer: "Stale answer", baseRevision: 0 })).status).toBe(409);

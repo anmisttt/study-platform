@@ -6,8 +6,8 @@ import { mergeRoomAnswersIntoSession } from "../utils/room";
 export const API_BASE = "http://localhost/api";
 
 export const noLlmKeys: LlmKeys = {
-  tutor: { configured: false, provider: null, lastFour: null, updatedAt: null },
-  transcriber: { configured: false, provider: null, lastFour: null, updatedAt: null },
+  tutor: { configured: false, provider: null, model: null, lastFour: null, updatedAt: null },
+  transcriber: { configured: false, provider: null, model: null, lastFour: null, updatedAt: null },
 };
 
 export const chapterMeta: ChapterMeta = {

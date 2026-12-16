@@ -205,10 +205,16 @@ export class RoomsDb extends Db {
     }
 
     const version = this.db.pragma("user_version", { simple: true }) as number;
-    if (version < SCHEMA_VERSION) {
+    if (version < 4) {
       throw new Error(`Database schema version ${version} is older than ${SCHEMA_VERSION}. `
         + "It can no longer be upgraded automatically.");
     }
-    this.db.transaction(() => this.db.exec(DATABASE_SCHEMA))();
+    this.db.transaction(() => {
+      if (version === 4) {
+        this.db.exec("ALTER TABLE user_llm_credentials ADD COLUMN model TEXT");
+        this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
+      }
+      this.db.exec(DATABASE_SCHEMA);
+    })();
   }
 }

@@ -124,8 +124,8 @@ async function mockBackend(page: Page, { signedIn = true }: { signedIn?: boolean
         route,
         signedIn
           ? { id: "owner", email: "owner@example.com", llmKeys: {
-              tutor: { configured: true, provider: "openai", lastFour: "1234", updatedAt: null },
-              transcriber: { configured: true, provider: "openai", lastFour: "1234", updatedAt: null },
+              tutor: { configured: true, provider: "openai", model: "gpt-6.2-sol", lastFour: "1234", updatedAt: null },
+              transcriber: { configured: true, provider: "openai", model: "gpt-transcribe", lastFour: "1234", updatedAt: null },
             } }
           : null,
       );

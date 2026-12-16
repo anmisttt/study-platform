@@ -50,10 +50,19 @@ export const LLM_PURPOSES = ["tutor", "transcriber"] as const;
 export type LlmPurpose = (typeof LLM_PURPOSES)[number];
 /** Voice input streams through OpenAI Realtime, which no other provider offers. */
 export const PURPOSE_PROVIDERS: Record<LlmPurpose, readonly LlmProvider[]> = { tutor: LLM_PROVIDERS, transcriber: ["openai"] };
-export type LlmKeyStatus = { configured: boolean; provider: LlmProvider | null; lastFour: string | null; updatedAt: string | null };
+/** Only models with structured outputs, which grading needs. */
+export const TUTOR_MODELS: Record<LlmProvider, { default: string; others: readonly string[] }> = {
+  openai: { default: "gpt-6.2-sol", others: ["gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.5"] },
+  anthropic: { default: "claude-opus-5-5", others: ["claude-fable-5-2", "claude-sonnet-5-5", "claude-haiku-5-5"] },
+  gemini: { default: "gemini-4-hydrogen", others: ["gemini-4-neon", "gemini-4-carbon", "gemini-3.8-flash", "gemini-3.5-flash-lite"] },
+  openrouter: { default: "openai/gpt-6.2-sol", others: ["openai/gpt-6.3-astra", "openai/gpt-5.5", "anthropic/claude-opus-5.5", "google/gemini-4-neon"] },
+};
+export const TRANSCRIBER_MODEL = "gpt-transcribe";
+/** `model` is the model in use: the chosen tutor model or its provider's default, or the transcriber's fixed model. */
+export type LlmKeyStatus = { configured: boolean; provider: LlmProvider | null; model: string | null; lastFour: string | null; updatedAt: string | null };
 export type LlmKeys = Record<LlmPurpose, LlmKeyStatus>;
-/** `useForTranscriber` also saves the key as the transcriber key; tutor purpose with OpenAI only. */
-export type LlmKeyRequest = { provider: LlmProvider; apiKey: string; useForTranscriber?: boolean };
+/** An empty `apiKey` keeps the stored key; `useForTranscriber` also saves it as the transcriber key. */
+export type LlmKeyRequest = { provider: LlmProvider; apiKey?: string; model?: string; useForTranscriber?: boolean };
 export type UserProfile = {
   id: string;
   email: string;

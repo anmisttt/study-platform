@@ -5,7 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { APIError, APIConnectionError } from "openai";
 import { ConflictError, HttpError, isHttpError } from "../errors.js";
 
-export function respondWithError(res: Response, error: unknown, fallbackMessage = "Internal server error.", options?: { answers?: RoomChapterAnswers }): void {
+export function respondWithError(res: Response, error: unknown, fallbackMessage = "Internal server error.", options?: { answers?: RoomChapterAnswers; model?: string }): void {
   res.setHeader("Cache-Control", "no-store");
   if (error instanceof HttpError) {
     res.status(error.statusCode).json({ error: error.message, code: error.code });
@@ -27,12 +27,14 @@ export function respondWithError(res: Response, error: unknown, fallbackMessage 
     const quota = error.status === 402 || (error instanceof APIError && error.code === "insufficient_quota")
       || (error.status === 400 && /credit balance is too low/i.test(error.message));
     const invalid = error.status === 401 || (error.status === 400 && /api key not valid|API_KEY_INVALID/i.test(error.message));
-    const model = error.status === 403 || error.status === 404 || (error instanceof APIError && error.code === "model_not_found");
-    res.status(invalid || model ? 422 : 503).json({
-      code: invalid ? "OWNER_KEY_INVALID" : quota ? "LLM_QUOTA_EXCEEDED" : model ? "LLM_MODEL_UNAVAILABLE" : error.status === 429 ? "LLM_RATE_LIMITED" : "LLM_UNAVAILABLE",
+    const isModelUnavailable = error.status === 403 || error.status === 404 || (error instanceof APIError && error.code === "model_not_found");
+    res.status(invalid || isModelUnavailable ? 422 : 503).json({
+      code: invalid ? "OWNER_KEY_INVALID" : quota ? "LLM_QUOTA_EXCEEDED" : isModelUnavailable ? "LLM_MODEL_UNAVAILABLE" : error.status === 429 ? "LLM_RATE_LIMITED" : "LLM_UNAVAILABLE",
       error: invalid ? "The room owner's AI provider key is invalid. Ask them to replace it."
         : quota ? "The room owner's AI provider account has insufficient quota."
-        : model ? "The room owner's AI provider key cannot access the required model."
+        : isModelUnavailable ? (options?.model && error.status === 403 ? `The room owner's AI provider key has no access to the model ${options.model}. Ask the room owner to check their provider account or choose another model in their profile.`
+          : options?.model ? `The AI provider can't run the model ${options.model}: it may have been retired, or the room owner's key has no access to it. Ask the room owner to choose another model in their profile.`
+          : "The room owner's AI provider key cannot access the required model.")
         : "The AI provider is temporarily unavailable. Please try again.",
     });
   } else {

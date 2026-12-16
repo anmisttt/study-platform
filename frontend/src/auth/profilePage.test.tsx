@@ -200,7 +200,7 @@ it("shows the active chapter first and switches the card's chapter and Continue 
 function keyPanel(name: string) { return within(screen.getByRole("region", { name })); }
 
 it("saves a tutor key with its provider and shows the saved status", async () => {
-  const keys = { ...noLlmKeys, tutor: { configured: true, provider: "anthropic" as const, lastFour: "9876", updatedAt: null } };
+  const keys = { ...noLlmKeys, tutor: { configured: true, provider: "anthropic" as const, model: "claude-sonnet-5-5", lastFour: "9876", updatedAt: null } };
   vi.mocked(fetch).mockImplementation(async (input, init) =>
     String(input).endsWith("/me/llm-keys/tutor") && init?.method === "PUT" ? response(keys) : response([]));
   const { rerender } = showProfile();
@@ -211,18 +211,23 @@ it("saves a tutor key with its provider and shows the saved status", async () =>
   expect(tutor.getByLabelText("Provider")).toHaveValue("openai");
   expect(tutor.getByLabelText("API key")).toHaveFocus();
   expect(tutor.getByRole("checkbox", { name: "Also use for voice input" })).toBeInTheDocument();
+  expect(tutor.getByLabelText("Model")).toHaveValue("gpt-6.2-sol");
   fireEvent.change(tutor.getByLabelText("Provider"), { target: { value: "anthropic" } });
   expect(tutor.queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(tutor.getByLabelText("Model")).toHaveValue("claude-opus-5-5");
+  expect(tutor.getByRole("button", { name: "Save" })).toBeDisabled();
+  fireEvent.change(tutor.getByLabelText("Model"), { target: { value: "claude-sonnet-5-5" } });
   fireEvent.change(tutor.getByLabelText("API key"), { target: { value: "sk-ant-9876" } });
-  fireEvent.click(tutor.getByRole("button", { name: "Save key" }));
+  fireEvent.click(tutor.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(auth.updateKeyStatus).toHaveBeenCalledWith(keys));
   const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT");
-  expect(JSON.parse(String(put?.[1]?.body))).toEqual({ provider: "anthropic", apiKey: "sk-ant-9876" });
+  expect(JSON.parse(String(put?.[1]?.body))).toEqual({ provider: "anthropic", apiKey: "sk-ant-9876", model: "claude-sonnet-5-5" });
   expect(await screen.findByText(/^Tutor key saved\./)).toHaveAttribute("role", "status");
   expect(tutor.queryByLabelText("API key")).not.toBeInTheDocument();
   auth = { ...auth, profile: { ...auth.profile!, llmKeys: keys } };
   rerender(<MemoryRouter><ProfilePage /></MemoryRouter>);
-  expect(keyPanel("Tutor").getByText(/key ending in/).closest(".key-status")).toHaveTextContent(/Anthropic key ending in [•\s]*9876/);
+  expect(keyPanel("Tutor").getByText(/key ending in/).closest(".key-summary")?.querySelector(".key-choice")).toHaveTextContent("Anthropic · claude-sonnet-5-5");
+  expect(keyPanel("Tutor").getByText(/key ending in/).closest(".key-status")).toHaveTextContent(/^key ending in [•\s]*9876$/);
   expect(keyPanel("Transcriber").getByText("Not set")).toBeInTheDocument();
 });
 
@@ -233,11 +238,36 @@ it("copies an OpenAI tutor key to the transcriber when asked", async () => {
   fireEvent.click(tutor.getByRole("button", { name: "Add key" }));
   fireEvent.click(tutor.getByRole("checkbox", { name: "Also use for voice input" }));
   fireEvent.change(tutor.getByLabelText("API key"), { target: { value: "sk-openai-1234" } });
-  fireEvent.click(tutor.getByRole("button", { name: "Save key" }));
+  fireEvent.click(tutor.getByRole("button", { name: "Save" }));
   expect(await screen.findByText(/^Tutor and transcriber keys saved\./)).toHaveAttribute("role", "status");
   const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT");
   expect(String(put?.[0])).toMatch(/\/me\/llm-keys\/tutor$/);
-  expect(JSON.parse(String(put?.[1]?.body))).toEqual({ provider: "openai", apiKey: "sk-openai-1234", useForTranscriber: true });
+  expect(JSON.parse(String(put?.[1]?.body))).toEqual({ provider: "openai", apiKey: "sk-openai-1234", model: "gpt-6.2-sol", useForTranscriber: true });
+});
+
+it("changes only the tutor model without re-entering the saved key", async () => {
+  auth.profile!.llmKeys = { ...noLlmKeys, tutor: { configured: true, provider: "openai", model: "gpt-6-luna", lastFour: "1234", updatedAt: null } };
+  vi.mocked(fetch).mockImplementation(async (_input, init) => response(init?.method === "PUT" ? noLlmKeys : []));
+  showProfile();
+  const tutor = keyPanel("Tutor");
+  expect(tutor.getByText("gpt-6-luna").closest(".key-choice")).toHaveTextContent("OpenAI · gpt-6-luna");
+  expect(tutor.getByText(/key ending in/).closest(".key-status")).toHaveTextContent(/key ending in [•\s]*1234/);
+  fireEvent.click(tutor.getByRole("button", { name: "Edit" }));
+  expect(tutor.getByLabelText("Provider")).toHaveValue("openai");
+  expect(tutor.getByLabelText("Model")).toHaveValue("gpt-6-luna");
+  expect(tutor.getByLabelText("API key")).toHaveAttribute("placeholder", "Keep •••• 1234");
+  expect(tutor.getByLabelText("API key")).not.toBeRequired();
+  fireEvent.change(tutor.getByLabelText("Provider"), { target: { value: "gemini" } });
+  expect(tutor.getByLabelText("Model")).toHaveValue("gemini-4-hydrogen");
+  expect(tutor.getByLabelText("API key")).toBeRequired();
+  expect(tutor.getByRole("button", { name: "Save" })).toBeDisabled();
+  fireEvent.change(tutor.getByLabelText("Provider"), { target: { value: "openai" } });
+  expect(tutor.getByLabelText("Model")).toHaveValue("gpt-6-luna");
+  fireEvent.change(tutor.getByLabelText("Model"), { target: { value: "gpt-6.3-astra" } });
+  fireEvent.click(tutor.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Tutor now uses OpenAI · gpt-6.3-astra.")).toHaveAttribute("role", "status");
+  const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT");
+  expect(JSON.parse(String(put?.[1]?.body))).toEqual({ provider: "openai", apiKey: "", model: "gpt-6.3-astra" });
 });
 
 it("cancels editing without saving and clears the pasted key", () => {
@@ -253,7 +283,7 @@ it("cancels editing without saving and clears the pasted key", () => {
 });
 
 it("keeps both key editors open and closes only the saved one", async () => {
-  vi.mocked(fetch).mockImplementation(async (_input, init) => response(init?.method === "PUT" ? { ...noLlmKeys, transcriber: { configured: true, provider: "openai", lastFour: "4321", updatedAt: null } } : []));
+  vi.mocked(fetch).mockImplementation(async (_input, init) => response(init?.method === "PUT" ? { ...noLlmKeys, transcriber: { configured: true, provider: "openai", model: "gpt-transcribe", lastFour: "4321", updatedAt: null } } : []));
   showProfile();
   const tutor = keyPanel("Tutor");
   const transcriber = keyPanel("Transcriber");
@@ -262,20 +292,23 @@ it("keeps both key editors open and closes only the saved one", async () => {
   fireEvent.click(transcriber.getByRole("button", { name: "Add key" }));
   expect(tutor.getByLabelText("API key")).toHaveValue("sk-tutor-draft");
   fireEvent.change(transcriber.getByLabelText("API key"), { target: { value: "sk-transcriber-4321" } });
-  fireEvent.click(transcriber.getByRole("button", { name: "Save key" }));
+  fireEvent.click(transcriber.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(transcriber.queryByLabelText("API key")).not.toBeInTheDocument());
   expect(tutor.getByLabelText("API key")).toHaveValue("sk-tutor-draft");
 });
 
 it("asks only for the key on the OpenAI-only transcriber and removes a saved one", async () => {
-  auth.profile!.llmKeys = { ...noLlmKeys, transcriber: { configured: true, provider: "openai", lastFour: "4321", updatedAt: null } };
+  auth.profile!.llmKeys = { ...noLlmKeys, transcriber: { configured: true, provider: "openai", model: "gpt-transcribe", lastFour: "4321", updatedAt: null } };
   vi.mocked(fetch).mockImplementation(async (_input, init) => response(init?.method === "DELETE" ? noLlmKeys : []));
   showProfile();
   const transcriber = keyPanel("Transcriber");
-  expect(transcriber.getByText(/key ending in/).closest(".key-status")).toHaveTextContent(/OpenAI key ending in [•\s]*4321/);
+  expect(transcriber.getByText("gpt-transcribe").closest(".key-choice")).toHaveTextContent("OpenAI · gpt-transcribe");
+  expect(transcriber.getByText(/key ending in/).closest(".key-status")).toHaveTextContent(/key ending in [•\s]*4321/);
   expect(keyPanel("Tutor").queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
-  fireEvent.click(transcriber.getByRole("button", { name: "Replace" }));
+  fireEvent.click(transcriber.getByRole("button", { name: "Edit" }));
   expect(transcriber.queryByLabelText("Provider")).not.toBeInTheDocument();
+  expect(transcriber.queryByLabelText("Model")).not.toBeInTheDocument();
+  expect(transcriber.getByLabelText("API key")).toBeRequired();
   expect(transcriber.getByPlaceholderText("Paste API key")).toBeInTheDocument();
   expect(transcriber.queryByRole("checkbox")).not.toBeInTheDocument();
   fireEvent.click(transcriber.getByRole("button", { name: "Cancel" }));

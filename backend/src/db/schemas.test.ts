@@ -78,6 +78,20 @@ describe("schema version", () => {
     } finally { db.close(); }
   });
 
+  it("adds the tutor model column to a version 4 database and keeps its keys", () => {
+    const db = new RoomsDb(":memory:");
+    try {
+      db.initializeSchema();
+      db.connection.exec("ALTER TABLE user_llm_credentials DROP COLUMN model; PRAGMA user_version = 4");
+      db.run('INSERT INTO "user" (id, email, createdAt, updatedAt) VALUES (?, ?, 0, 0)', ["owner", "owner@example.com"]);
+      db.run(`INSERT INTO user_llm_credentials (user_id, purpose, ciphertext, nonce, auth_tag, encryption_version, last_four)
+        VALUES ('owner', 'tutor', 'c', 'n', 't', 1, '1234')`);
+      db.initializeSchema();
+      expect(db.get("SELECT provider, last_four, model FROM user_llm_credentials")).toEqual({ provider: "openai", last_four: "1234", model: null });
+      expect(db.connection.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
+    } finally { db.close(); }
+  });
+
   it("refuses an older database without changing it", () => {
     const db = new RoomsDb(":memory:");
     try {
