@@ -58,17 +58,15 @@ export function tutorLangfuseTraceAttributes(
 export class Tutor {
   private readonly systemPrompt: TextPromptClient;
   private readonly model: string;
-  private readonly temperature: number;
   private readonly maxTokens?: number;
   private readonly client: OpenAI | Anthropic;
 
-  constructor({ systemPrompt, provider = "openai", model = TUTOR_MODELS[provider].default, apiKey, temperature, maxTokens }: {
-    systemPrompt: TextPromptClient, provider?: LlmProvider, model?: string, apiKey: string, temperature: number, maxTokens?: number,
+  constructor({ systemPrompt, provider = "openai", model = TUTOR_MODELS[provider].default, apiKey, maxTokens }: {
+    systemPrompt: TextPromptClient, provider?: LlmProvider, model?: string, apiKey: string, maxTokens?: number,
   }) {
     initializeLangfuseTracing();
     this.systemPrompt = systemPrompt;
     this.model = model;
-    this.temperature = temperature;
     this.maxTokens = maxTokens;
     this.client = provider === "anthropic" ? new Anthropic({ apiKey }) : new OpenAI({ apiKey, baseURL: BASE_URLS[provider] });
   }
@@ -80,7 +78,7 @@ export class Tutor {
         { role: "system", content: this.systemPrompt.compile() },
         { role: "user", content: request.llmPrompt },
       ],
-      temperature: this.temperature,
+      // The grading models reject sampling parameters, so temperature is not sent.
       max_tokens: this.maxTokens,
       response_format: {
         type: "json_schema",
@@ -102,7 +100,6 @@ export class Tutor {
         input: [{ role: "system", content: system }, { role: "user", content: request.llmPrompt }],
         metadata: { reference_answer: request.referenceAnswer },
       });
-      // Claude Opus 5.5 rejects sampling parameters, so temperature is not sent.
       const response = await client.beta.messages.create({
         model: this.model,
         max_tokens: this.maxTokens ?? 16000,

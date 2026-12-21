@@ -63,7 +63,7 @@ Use separate development and production OAuth applications. A provider's button 
 
 Set `SMTP_HOST`, `SMTP_PORT` (587 by default), `SMTP_SECURE` (`true` for implicit TLS on port 465), `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`. Email/password accounts require verification before login. Verification/resend and password reset use SMTP. Production requires SMTP configuration; local registration/recovery is unavailable until SMTP is configured. For local mail testing, use a mail-catching SMTP server and open its inbox. Tests inject a mail sink and never send email externally.
 
-`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and `LANGFUSE_BASE_URL` remain required for real grading. `LANGFUSE_TRACING_ENVIRONMENT` defaults according to `NODE_ENV`. The web server no longer needs `OPENAI_API_KEY`; that variable is used only by `npm run grade-practice`. Grading always resolves the room owner's tutor key and voice input the owner's transcriber key. Saving a key performs no provider request, and does not verify credit or model access.
+`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and `LANGFUSE_BASE_URL` remain required for real grading. `LANGFUSE_TRACING_ENVIRONMENT` defaults according to `NODE_ENV`. The web server no longer needs `OPENAI_API_KEY`; that variable is used only by `npm run grade-practice` and `npm run eval`. Grading always resolves the room owner's tutor key and voice input the owner's transcriber key. Saving a key performs no provider request, and does not verify credit or model access.
 
 Production must set `NODE_ENV=production` and an HTTPS `PUBLIC_APP_URL`. Session cookies are HttpOnly, SameSite=Lax, and Secure in production, with database-backed revocation and no JWT/cookie session cache. The HTTP API is served through the frontend origin. Vite and nginx preserve `/api/auth/*` for Better Auth and strip `/api` for other backend routes. Direct API deployments can set `VITE_API_URL` and `VITE_AUTH_URL` explicitly, with the corresponding trusted frontend origin.
 
@@ -134,6 +134,31 @@ npm run test:e2e
 Browser tests start an isolated API on `3081` and frontend on `5183`, using in-memory SQLite, captured mail, and fake LLM responses. They exercise real session cookies, verification/reset, profiles, owner-key guest grading, collaboration, retention of drafts through sign-in and deletion. No external OAuth, SMTP or LLM credentials are used.
 
 Before release, verify Google and GitHub callbacks, verification/password-reset email delivery, a real grading request, a voice transcription session, and the resulting Langfuse trace in staging. Confirm the billed user is the room owner and no credential appears in the trace. These checks require configured staging credentials.
+
+## Tutor evals
+
+`npm run eval --prefix backend` grades a fixed set of answers with the real tutor and reports whether the grading still behaves. Cases live in `backend/src/evals/cases.ts`: each one points at a chapter item and declares the rating that answer deserves, from 1 to 5. A case without its own `answer` submits the item's stored reference answer and expects a 5; the rest are partial and wrong answers with a rating chosen per answer, so the set spreads across the whole scale. Some are hand-written, others are real submissions read back from Langfuse traces; a submission too long to read inline lives in `backend/src/evals/answers/` and the case names it with `answerFile`.
+
+```bash
+npm run eval --prefix backend
+npm run eval --prefix backend -- --trials 5 --prompt-label staging
+npm run eval --prefix backend -- --limit 3 --json
+```
+
+It needs `OPENAI_API_KEY` and the Langfuse credentials, like `npm run grade-practice`, grades with `OPENAI_GRADE_MODEL` (the OpenAI tutor default in `shared/api.ts` when unset), and it spends OpenAI credit on every run, so it is not part of `npm test` or CI. `--prompt-label` grades with a different Langfuse prompt version, which is how to compare a candidate system prompt against `production` before moving the label.
+
+Each run upserts the `tutor-grading` dataset in Langfuse and records a dataset run, so runs stay comparable in the UI and per-case scores land next to the generations. The metrics are computed in code — there is no LLM judge:
+
+- **Accuracy** — most of a case's trials land within one rating point of the expected rating. The run fails below 70%. The tolerance is there because the tutor will not reproduce an exact integer while it samples.
+- **Exact match** — most trials hit the expected rating exactly. Reported for information, not gated.
+- **False-pass rate** — share of the cases expecting under 5 that the tutor passes anyway (majority of trials at 5). This is the metric that matters most, since a false pass is what corrupts a stored reference answer. The run fails above 5%, which with the current case count means a single false pass fails the run.
+- **Flip rate** — share of cases whose trials disagree about passing. Treat a high flip rate as a reason to distrust the other numbers rather than as a separate failure.
+- **Schema validity** — share of trials whose rating is on the 1-5 scale with a non-empty comment.
+- **Mean absolute error** — average distance from the expected rating.
+
+A failing run exits 2, a crash exits 1. Thresholds and the tolerance live at the top of `backend/src/scripts/runEval.ts` and `backend/src/evals/metrics.ts`.
+
+Note that a theory prompt shows the tutor the item's reference answer, so a case expecting 5 on a theory item submits text the tutor can already see; those cases guard against a prompt that stops rewarding a correct answer, not against leniency. Practice prompts carry no reference answer, so practice cases test grading against the brief alone.
 
 ## Upload to VM
 

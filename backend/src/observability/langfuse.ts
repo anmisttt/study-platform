@@ -1,4 +1,5 @@
 import { LangfuseSpanProcessor } from "@langfuse/otel";
+import { langfuseCredentials } from "./client.js";
 import { maskTraceData, redactTraceSpan } from "./redaction.js";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 
@@ -17,19 +18,8 @@ export function initializeLangfuseTracing(): void {
     return;
   }
 
-  const publicKey = process.env.LANGFUSE_PUBLIC_KEY;
-  const secretKey = process.env.LANGFUSE_SECRET_KEY;
-  const baseUrl = process.env.LANGFUSE_BASE_URL ?? process.env.LANGFUSE_HOST;
-  if (!publicKey || !secretKey || !baseUrl) {
-    throw new Error(
-      "LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, and LANGFUSE_BASE_URL (or LANGFUSE_HOST) must be set",
-    );
-  }
-
   spanProcessor = new LangfuseSpanProcessor({
-    publicKey,
-    secretKey,
-    baseUrl,
+    ...langfuseCredentials(),
     environment: tracingEnvironment(),
     release: process.env.LANGFUSE_RELEASE,
     mask: maskTraceData,
