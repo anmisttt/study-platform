@@ -28,7 +28,7 @@ export type LlmServices = {
 };
 const defaultLlm: LlmServices = {
   grade: async ({ provider, model, apiKey }, type, request, trace) => new Tutor({
-    provider, model, apiKey, systemPrompt: await loadSystemPrompt(type), temperature: 1,
+    provider, model, apiKey, systemPrompt: await loadSystemPrompt(type),
   }).evaluateAnswer(request, trace),
   transcribe: (apiKey, languages, safetyIdentifier) => new Transcriber({ apiKey }).createTranscriptionClientSecret({ languages, safetyIdentifier }),
 };

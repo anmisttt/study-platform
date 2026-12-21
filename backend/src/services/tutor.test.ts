@@ -68,7 +68,7 @@ describe("tutor model", () => {
       choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: '{"rating":4,"comment":"Good."}' } }],
     }));
     vi.stubGlobal("fetch", fetch);
-    const tutor = new Tutor({ systemPrompt: { ...systemPrompt(), compile: () => "system prompt" } as TextPromptClient, provider: "gemini", model, apiKey: "AIzaTestKey", temperature: 1 });
+    const tutor = new Tutor({ systemPrompt: { ...systemPrompt(), compile: () => "system prompt" } as TextPromptClient, provider: "gemini", model, apiKey: "AIzaTestKey" });
     expect(await tutor.evaluateAnswer(request)).toEqual({ rating: 4, comment: "Good." });
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain("generativelanguage.googleapis.com");

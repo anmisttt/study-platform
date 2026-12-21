@@ -9,20 +9,12 @@ import { shutdownLangfuseTracing } from "../observability/langfuse.js";
 import { loadSystemPrompt } from "../prompts/loadSystemPrompt.js";
 import { tutorEvaluationRequestForItem } from "../prompts/user-prompt.js";
 import { Tutor } from "../services/tutor.js";
+import { aggregateTrials, type Aggregate, type Trial } from "../services/trials.js";
 
 dotenv.config({ path: path.join(import.meta.dirname, "../../.env") });
 dotenv.config({ path: path.join(homedir(), ".env") });
 
-type Trial = { rating: number; comment: string };
 type PracticeBrief = Pick<PracticeItem, "task" | "question" | "answer">;
-
-type Aggregate = {
-  mean: number;
-  min: number;
-  max: number;
-  majorityGte5: boolean;
-  pass: boolean;
-};
 
 function usage(): never {
   console.error(`Usage:
@@ -91,16 +83,6 @@ function parseArgs(argv: string[]) {
     }
   }
   return out;
-}
-
-function aggregateTrials(trials: Trial[]): Aggregate {
-  const ratings = trials.map((t) => t.rating);
-  const mean = ratings.reduce((a, b) => a + b, 0) / ratings.length;
-  const min = Math.min(...ratings);
-  const max = Math.max(...ratings);
-  const gte5 = ratings.filter((r) => r >= 5).length;
-  const majorityGte5 = gte5 > ratings.length / 2;
-  return { mean, min, max, majorityGte5, pass: majorityGte5 };
 }
 
 async function runTrials(
@@ -189,7 +171,6 @@ async function main(): Promise<void> {
     systemPrompt: await loadSystemPrompt("practice"),
     model: process.env.OPENAI_GRADE_MODEL ?? TUTOR_MODELS.openai.default,
     apiKey: process.env.OPENAI_API_KEY,
-    temperature: 1,
   });
 
   const report: {
